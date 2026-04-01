@@ -14,6 +14,7 @@ import {
   useSendContentMutation,
 } from '@/services/messageService';
 import { useMode } from '@/contexts/ModeContext';
+import { AgentModePicker } from '@/components/AgentModePicker';
 
 interface ChatSectionProps {
   messages: TreeNode<Message>[];
@@ -30,7 +31,9 @@ export function ChatSection({ messages }: ChatSectionProps) {
   // Sync model selection with the conversation history (last used model)
   useEffect(() => {
     if (messages.length > 0) {
-      const lastAssistantMessage = [...messages].reverse().find((m) => m.role === 'assistant');
+      const lastAssistantMessage = [...messages]
+        .reverse()
+        .find((m) => m.role === 'assistant');
       if (lastAssistantMessage?.content?.model) {
         setModel(lastAssistantMessage.content.model);
       }
@@ -87,6 +90,7 @@ export function ChatSection({ messages }: ChatSectionProps) {
           </div>
         </div>
       </div>
+      <AgentModePicker />
       <ScrollArea
         className="relative w-full max-w-xl flex-1 px-2 py-0"
         ref={scrollAreaRef}
@@ -115,7 +119,11 @@ export function ChatSection({ messages }: ChatSectionProps) {
       <div className="w-full min-w-52 max-w-xl bg-transparent px-4 pb-6">
         <TextAreaChat
           onSubmit={sendMessage}
-          placeholder={mode === 'architecture' ? 'Keep iterating with Parametrix...' : 'Keep iterating with Adam...'}
+          placeholder={
+            mode === 'architecture'
+              ? 'Keep iterating with Parametrix...'
+              : 'Keep iterating with Adam...'
+          }
           disabled={isLoading}
           model={model}
           setModel={setModel}

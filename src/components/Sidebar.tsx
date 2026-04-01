@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { useQuery } from '@tanstack/react-query';
 import { ConditionalWrapper } from './ConditionalWrapper';
 import { Conversation } from '@shared/types';
+import { ModeSwitcher } from './ModeSwitcher';
 import { useMode } from '@/contexts/ModeContext';
 
 interface SidebarProps {
@@ -109,23 +110,37 @@ export function Sidebar({ isSidebarOpen }: SidebarProps) {
                     />
                   ) : (
                     <img
-                      className="mx-auto h-12 w-full object-contain"
-                      src={`${import.meta.env.BASE_URL}logos/parametrix-logo-full.svg`}
-                      alt="Parametrix"
+                      className="mx-auto h-8 w-full"
+                      src={`${import.meta.env.BASE_URL}adam-logo-full.svg`}
+                      alt="CADAM"
                     />
                   )}
                 </div>
               ) : (
                 <img
-                  src={`${import.meta.env.BASE_URL}logos/parametrix-logo.svg`}
+                  src={
+                    mode === 'architecture'
+                      ? `${import.meta.env.BASE_URL}logos/parametrix-logo.svg`
+                      : `${import.meta.env.BASE_URL}adam-logo.svg`
+                  }
                   alt="Logo"
-                  className="h-9 w-9 min-w-9 rounded-md object-contain"
+                  className={
+                    mode === 'architecture'
+                      ? 'h-9 w-9 min-w-9 rounded-md object-contain'
+                      : 'h-8 w-8 min-w-8 object-contain'
+                  }
                 />
               )}
             </div>
           </Link>
         </ConditionalWrapper>
       </div>
+
+      {isSidebarOpen && (
+        <div className="px-4 pb-3">
+          <ModeSwitcher />
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col">
         <div

@@ -242,6 +242,37 @@ The images show the model from: isometric, top, front, right views:`;
     }
   }
 
+  // Inject interior scan constraints for parametric exterior generation
+  if (message.content.interiorScan) {
+    const { boundingBox: b, wallThickness: w } = message.content.interiorScan;
+    const extW = b.x + w * 2;
+    const extD = b.y + w * 2;
+    const extH = b.z + w;
+
+    parts.push({
+      type: 'text',
+      text: `INTERIOR SCAN CONSTRAINTS:
+The user has uploaded a 3D scan of an interior space.
+Interior dimensions (real-world, calibrated): W=${b.x}mm D=${b.y}mm H=${b.z}mm
+Wall thickness: ${w}mm
+
+Exterior must be at least: W=${extW}mm D=${extD}mm H=${extH}mm
+(floor is shared, no floor offset; the exterior wraps the interior on all sides)
+
+Generate OpenSCAD code that creates a parametric exterior shell using difference():
+
+Outer volume is a simple box (you can add roof, windows, etc.)
+
+Inner hollow is the interior volume, translated by wall_thickness in X and Y
+
+Expose interior_width, interior_depth, interior_height, and wall_thickness as parameters
+
+The resulting model must be a single part (a solid shell)
+
+Your answer must contain only the OpenSCAD code (no extra text). It should be self-contained with parameters at the top.`,
+    });
+  }
+
   return { role: 'user', content: parts };
 }
 

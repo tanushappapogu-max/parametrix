@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/tooltip';
 import { useCurrentMessage } from '@/contexts/CurrentMessageContext';
 import { useCallback, useMemo, useState } from 'react';
+import { PlanViewer } from '@/components/PlanViewer';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -100,8 +101,12 @@ export function AssistantMessage({
               }}
             >
               <AvatarImage
-                src={`${import.meta.env.BASE_URL}logos/parametrix-logo.svg`}
-                alt="Parametrix"
+                src={
+                  mode === 'architecture'
+                    ? `${import.meta.env.BASE_URL}logos/parametrix-logo.svg`
+                    : `${import.meta.env.BASE_URL}adam-logo.svg`
+                }
+                alt={mode === 'architecture' ? 'Parametrix' : 'Adam'}
                 className={
                   mode === 'architecture' ? 'rounded-sm object-contain' : ''
                 }
@@ -147,6 +152,9 @@ export function AssistantMessage({
                     ))}
                   </div>
                 )}
+              {message.content.plan && (
+                <PlanViewer plan={message.content.plan} />
+              )}
               {message.content.artifact && (
                 <ObjectButton
                   message={message}
@@ -270,7 +278,7 @@ function ObjectButton({
 }) {
   const [isHovered, setIsHovered] = useState(false);
   const { mode } = useMode();
-  let title = 'Parametrix Object';
+  let title = mode === 'architecture' ? 'Parametrix Object' : 'Adam Object';
   if (message.content.artifact) {
     title = message.content.artifact.title;
   }

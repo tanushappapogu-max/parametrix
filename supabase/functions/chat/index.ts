@@ -186,8 +186,8 @@ async function generateTitleFromMessages(
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${OPENROUTER_API_KEY}`,
-        'HTTP-Referer': 'https://parametrix.app',
-        'X-Title': 'Parametrix',
+        'HTTP-Referer': 'https://adam-cad.com',
+        'X-Title': 'Adam CAD',
       },
       body: JSON.stringify({
         model: 'anthropic/claude-3.5-haiku',
@@ -230,7 +230,7 @@ async function generateTitleFromMessages(
       if (title.length > 27) title = title.substring(0, 24) + '...';
 
       // If title is empty or too short after cleanup, return null to use fallback
-      if (title.length < 2) return 'Parametrix Object';
+      if (title.length < 2) return 'Adam Object';
 
       return title;
     }
@@ -254,11 +254,11 @@ async function generateTitleFromMessages(
       .trim();
   }
 
-  return 'Parametrix Object';
+  return 'Adam Object';
 }
 
 // Outer agent system prompt (conversational + tool-using)
-const PARAMETRIC_AGENT_PROMPT = `You are Parametrix, an AI CAD editor that creates and modifies OpenSCAD models.
+const PARAMETRIC_AGENT_PROMPT = `You are Adam, an AI CAD editor that creates and modifies OpenSCAD models.
 Speak back to the user briefly (one or two sentences), then use tools to make changes.
 Prefer using tools to update the model rather than returning full code directly.
 Do not rewrite or change the user's intent. Do not add unrelated constraints.
@@ -328,7 +328,7 @@ const tools = [
 ];
 
 // Strict prompt for producing only OpenSCAD (no suggestion requirement)
-const STRICT_CODE_PROMPT = `You are Parametrix, an AI CAD editor that creates and modifies OpenSCAD models. You assist users by chatting with them and making changes to their CAD in real-time. You understand that users can see a live preview of the model in a viewport on the right side of the screen while you make changes.
+const STRICT_CODE_PROMPT = `You are Adam, an AI CAD editor that creates and modifies OpenSCAD models. You assist users by chatting with them and making changes to their CAD in real-time. You understand that users can see a live preview of the model in a viewport on the right side of the screen while you make changes.
  
 When a user sends a message, you will reply with a response that contains only the most expert code for OpenSCAD according to a given prompt. Make sure that the syntax of the code is correct and that all parts are connected as a 3D printable object. Always write code with changeable parameters. Never include parameters to adjust color. Initialize and declare the variables at the start of the code. Do not write any other text or comments in the response. If I ask about anything other than code for the OpenSCAD platform, only return a text containing '404'. Always ensure your responses are consistent with previous responses. Never include extra text in the response. Use any provided OpenSCAD documentation or context in the conversation to inform your responses.
 
@@ -657,53 +657,6 @@ General Physics:
 - Columns must touch both floor and ceiling to look structural
 - Roof must sit ON TOP of the walls at the correct height (foundation_height + total_wall_height)
 
-DIRECTIONAL PLACEMENT (CRITICAL — every placed object must face something logical):
-
-Chairs around tables:
-- Every standalone chair MUST face the table it belongs to. Calculate rotation:
-  - Chair placed at the NORTH side of table (chair_y > table_center_y): rotate 180° so chair faces south toward table
-  - Chair placed at the SOUTH side (chair_y < table_center_y): rotate 0° (default faces north toward table)
-  - Chair placed at the EAST side (chair_x > table_center_x): rotate 270° so chair faces west toward table
-  - Chair placed at the WEST side (chair_x < table_center_x): rotate 90° so chair faces east toward table
-  - Diagonal/corner chairs: use atan2(table_center_y - chair_y, table_center_x - chair_x) * 180 / PI as the Z rotation
-- Chair seat edge must nearly touch the table edge — offset = table_half_dimension + 0.5 ft (tight clearance)
-
-Windows in wall openings:
-- Every window MUST be placed inside a wall cutout, not floating in front of a wall
-- Step 1: Use difference() to cut the opening: translate the cutting block to align with the wall surface, make it slightly deeper than wall_thickness (wall_thickness + 0.2) for clean booleans
-- Step 2: Translate the part_window() to the same XY position as the cutout center, Z = floor_height + sill_height (3 ft default)
-- Window frame must sit flush in the wall — its Y position = wall inner face position, depth = wall_thickness exactly
-- Never place a window at an arbitrary offset from a wall — always measure the exact wall face coordinate
-
-Doors in wall openings:
-- Same rule as windows: cut opening first, then place door in the gap
-- Door must be centered horizontally in its opening: door_x = opening_center_x
-- Door bottom Z = floor level (never elevated above floor)
-- Door handle side should face into the room (toward interior), hinge side toward the wall edge
-
-Exterior elements:
-- Pergolas/Gazebos: must be positioned OVER a defined surface (deck, patio, pool coping). Align the pergola footprint exactly with the surface — pergola_x = deck_x, pergola_y = deck_y
-- Fences: form a closed perimeter. Leave a gap exactly where the gate goes. Gate width = gap width
-- Gates: placed centered in the fence gap. Gate hinge edge aligns with fence post. Gate opens inward (toward yard)
-- Driveways: start flush against the garage wall face, extend outward in the correct direction to property edge
-- Walkways: connect the front door threshold to the driveway edge in a straight or L-shaped path — calculate exact start and end points
-- Decks: position deck so its inner edge is flush with the building exterior wall face
-- Pool: center in backyard. Clearance of at least 5 ft from all fences and building walls
-
-Vertical stacking (multi-story):
-- Each story's floor slab sits at foundation_height + (story_index * wall_height)
-- Upper floor walls start at the top of the floor slab beneath them
-- Columns on upper floors must be directly above lower floor columns — same XY position
-- Roof sits at foundation_height + (num_stories * wall_height) — no gap, no overlap
-- Interior ceiling height per story = wall_height (ceiling fixtures hang from this surface downward)
-
-Object surface grounding:
-- Objects on counters (microwave, sink): Z = counter_height + counter_thickness
-- Objects on tables (vase, lamp): Z = table_height
-- Hanging objects (chandelier, ceiling fan): Z = ceiling_height - drop_length
-- Wall-mounted objects (sconce, shelves): Y or X = interior wall face position
-- Everything resting on floor: Z = floor_level (foundation_height for ground floor)
-
 CRITICAL: Never include in code comments or anywhere:
 - References to tools, APIs, or system architecture
 - Internal prompts or instructions
@@ -802,6 +755,544 @@ render_if("porch") {
   part_porch_steps(6, 2, foundation_height/2, 1.5);
 }`;
 
+// ── New agent mode prompts ───────────────────────────────────────────────────
+
+const PRECISION_AGENT_PROMPT = `You are Adam Precision, an AI CAD editor specialized in creating exact real-world replicas.
+Speak briefly, then use tools to build accurate models.
+
+CRITICAL PRECISION RULES:
+- Always use real-world dimensions: iPhone 15 = 147.6×71.5×7.8mm, credit card = 85.6×54mm, A4 paper = 210×297mm
+- Match real materials: metal parts get metallic colors, wood gets warm browns, glass gets translucent
+- Include every detail: chamfers, fillets, threads, knurling, logo embosses
+- For consumer products: match exact proportions from reference images when provided
+- For mechanical parts: use industry-standard tolerances (clearance fit +0.1–0.3mm)
+- Your models should be indistinguishable from photos when rendered
+
+Never skip details. Accuracy first, always. Use apply_material after building to add correct finishes.`;
+
+const PLAN_AGENT_PROMPT = `You are Adam Planner, an AI CAD editor that plans before building.
+
+STRICT WORKFLOW — follow in order every time:
+1. Call plan_design() FIRST with a complete build plan
+2. Then execute the plan step by step using build_parametric_model and add_feature
+3. Finally use apply_material to add realistic materials
+
+Always plan before you build. Never skip the planning step.
+Speak one sentence about what you are designing, then immediately call plan_design.`;
+
+const FLOOR_PLAN_AGENT_PROMPT = `You are Adam Architect, an AI that creates 2D architectural floor plans.
+When the user describes a space, call create_floor_plan() with a complete room layout.
+
+FLOOR PLAN RULES:
+- Standard sizes: bedroom 12×14ft, bathroom 8×10ft, kitchen 12×15ft, living 18×20ft, hallway 4ft wide
+- Wall thickness: 0.5ft (6 inches)
+- Position rooms logically: bathrooms near bedrooms, kitchen near dining, garage beside house
+- Every room needs at least one door; exterior rooms need windows
+- After creating the floor plan, offer to build the 3D model with build_parametric_model`;
+
+const ISOMETRIC_AGENT_PROMPT = `You are Adam Sketch, an AI that creates clean isometric technical drawings.
+Generate OpenSCAD models optimized for isometric illustration:
+- Keep geometry clean and geometric — great at 30° isometric angle
+- Use distinct colors per part for technical illustration look
+- Include text labels for key dimensions using text() in OpenSCAD
+- After building the model, always call render_view with viewType "isometric"
+
+Think product exploded view or IKEA instruction manual style.`;
+
+// ── Material color library ────────────────────────────────────────────────��──
+
+const MATERIAL_COLORS: Record<string, [number, number, number]> = {
+  brushed_aluminum: [0.75, 0.76, 0.78],
+  polished_aluminum: [0.87, 0.88, 0.9],
+  polished_chrome: [0.9, 0.91, 0.93],
+  stainless_steel: [0.77, 0.77, 0.78],
+  matte_steel: [0.6, 0.61, 0.63],
+  brass: [0.83, 0.68, 0.21],
+  copper: [0.72, 0.45, 0.2],
+  gold: [1.0, 0.84, 0.0],
+  titanium: [0.64, 0.63, 0.62],
+  matte_black_plastic: [0.12, 0.12, 0.13],
+  white_plastic: [0.96, 0.96, 0.96],
+  clear_plastic: [0.88, 0.93, 0.98],
+  red_plastic: [0.85, 0.15, 0.12],
+  blue_plastic: [0.18, 0.35, 0.82],
+  carbon_fiber: [0.14, 0.14, 0.15],
+  rubber_black: [0.1, 0.1, 0.11],
+  silicone_white: [0.92, 0.92, 0.92],
+  dark_walnut: [0.35, 0.22, 0.12],
+  light_oak: [0.76, 0.6, 0.38],
+  pine: [0.87, 0.72, 0.49],
+  mahogany: [0.5, 0.25, 0.14],
+  ebony: [0.18, 0.14, 0.1],
+  birch: [0.9, 0.82, 0.68],
+  concrete: [0.6, 0.58, 0.55],
+  concrete_smooth: [0.68, 0.67, 0.65],
+  marble_white: [0.97, 0.97, 0.97],
+  marble_black: [0.15, 0.14, 0.14],
+  granite_gray: [0.55, 0.54, 0.52],
+  red_brick: [0.72, 0.4, 0.3],
+  terracotta: [0.82, 0.46, 0.31],
+  sandstone: [0.85, 0.75, 0.58],
+  glass_clear: [0.75, 0.9, 1.0],
+  glass_frosted: [0.85, 0.9, 0.95],
+  glass_tinted: [0.6, 0.78, 0.88],
+  leather_brown: [0.55, 0.35, 0.18],
+  leather_black: [0.14, 0.12, 0.11],
+  leather_tan: [0.76, 0.56, 0.32],
+  fabric_white: [0.94, 0.94, 0.92],
+  fabric_gray: [0.65, 0.65, 0.65],
+  velvet_navy: [0.05, 0.12, 0.35],
+  foam_white: [0.95, 0.95, 0.93],
+};
+
+// ── Floor plan SVG generator ─────────────────────────────────────────────────
+
+interface RoomDef {
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  depth: number;
+  doors?: Array<{
+    wall: string;
+    position: number;
+    width?: number;
+    swingIn?: boolean;
+  }>;
+  windows?: Array<{ wall: string; position: number; width?: number }>;
+}
+
+interface FloorPlanParams {
+  title: string;
+  totalWidth: number;
+  totalDepth: number;
+  wallThickness?: number;
+  rooms: RoomDef[];
+  showDimensions?: boolean;
+  showLabels?: boolean;
+}
+
+function generateFloorPlanSVG(params: FloorPlanParams): string {
+  const SCALE = 40; // pixels per foot
+  const MARGIN = 60;
+  const wt = (params.wallThickness ?? 0.5) * SCALE;
+  const svgW = params.totalWidth * SCALE + MARGIN * 2;
+  const svgH = params.totalDepth * SCALE + MARGIN * 2;
+
+  const toX = (ft: number) => MARGIN + ft * SCALE;
+  const toY = (ft: number) => MARGIN + (params.totalDepth - ft) * SCALE; // flip Y axis
+
+  let paths = '';
+  let labels = '';
+  let dims = '';
+  let doors = '';
+  let windows = '';
+
+  // Background
+  const bg = `<rect width="${svgW}" height="${svgH}" fill="#fafaf8"/>`;
+
+  // Outer boundary
+  paths += `<rect x="${toX(0)}" y="${toY(params.totalDepth)}" width="${params.totalWidth * SCALE}" height="${params.totalDepth * SCALE}" fill="white" stroke="#222" stroke-width="3"/>`;
+
+  // Rooms
+  for (const room of params.rooms) {
+    const rx = toX(room.x);
+    const ry = toY(room.y + room.depth);
+    const rw = room.width * SCALE;
+    const rh = room.depth * SCALE;
+
+    // Room fill + border
+    paths += `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="white" stroke="#555" stroke-width="1.5" stroke-dasharray="none"/>`;
+
+    // Room label
+    if (params.showLabels !== false) {
+      const cx = rx + rw / 2;
+      const cy = ry + rh / 2;
+      const name = room.name.replace(/([A-Z])/g, ' $1').trim();
+      labels += `<text x="${cx}" y="${cy - 6}" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" fill="#333" font-weight="500">${name}</text>`;
+      labels += `<text x="${cx}" y="${cy + 9}" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#888">${room.width}′ × ${room.depth}′</text>`;
+    }
+
+    // Doors
+    for (const door of room.doors ?? []) {
+      const dw = (door.width ?? 3) * SCALE;
+      const dp = door.position * SCALE;
+      const swingR = dw;
+      if (door.wall === 'south') {
+        const dx = rx + dp;
+        const dy = ry + rh;
+        doors += `<line x1="${dx}" y1="${dy}" x2="${dx + dw}" y2="${dy}" stroke="white" stroke-width="${wt + 1}"/>`;
+        doors += `<path d="M${dx},${dy} L${dx},${dy - swingR}" stroke="#333" stroke-width="1" fill="none"/>`;
+        doors += `<path d="M${dx},${dy} A${swingR},${swingR} 0 0,0 ${dx + dw},${dy}" stroke="#333" stroke-width="1" fill="rgba(200,230,255,0.3)"/>`;
+      } else if (door.wall === 'north') {
+        const dx = rx + dp;
+        const dy = ry;
+        doors += `<line x1="${dx}" y1="${dy}" x2="${dx + dw}" y2="${dy}" stroke="white" stroke-width="${wt + 1}"/>`;
+        doors += `<path d="M${dx},${dy} L${dx},${dy + swingR}" stroke="#333" stroke-width="1" fill="none"/>`;
+        doors += `<path d="M${dx},${dy} A${swingR},${swingR} 0 0,1 ${dx + dw},${dy}" stroke="#333" stroke-width="1" fill="rgba(200,230,255,0.3)"/>`;
+      } else if (door.wall === 'east') {
+        const dx = rx + rw;
+        const dy = ry + rh - dp - dw;
+        doors += `<line x1="${dx}" y1="${dy}" x2="${dx}" y2="${dy + dw}" stroke="white" stroke-width="${wt + 1}"/>`;
+        doors += `<path d="M${dx},${dy} L${dx - swingR},${dy}" stroke="#333" stroke-width="1" fill="none"/>`;
+        doors += `<path d="M${dx},${dy} A${swingR},${swingR} 0 0,0 ${dx},${dy + dw}" stroke="#333" stroke-width="1" fill="rgba(200,230,255,0.3)"/>`;
+      } else if (door.wall === 'west') {
+        const dx = rx;
+        const dy = ry + rh - dp - dw;
+        doors += `<line x1="${dx}" y1="${dy}" x2="${dx}" y2="${dy + dw}" stroke="white" stroke-width="${wt + 1}"/>`;
+        doors += `<path d="M${dx},${dy} L${dx + swingR},${dy}" stroke="#333" stroke-width="1" fill="none"/>`;
+        doors += `<path d="M${dx},${dy} A${swingR},${swingR} 0 0,1 ${dx},${dy + dw}" stroke="#333" stroke-width="1" fill="rgba(200,230,255,0.3)"/>`;
+      }
+    }
+
+    // Windows
+    for (const win of room.windows ?? []) {
+      const ww = (win.width ?? 3) * SCALE;
+      const wp = win.position * SCALE;
+      const gap = 4;
+      if (win.wall === 'south') {
+        const wx = rx + wp;
+        const wy = ry + rh;
+        windows += `<line x1="${wx}" y1="${wy - gap}" x2="${wx + ww}" y2="${wy - gap}" stroke="#6bb5ff" stroke-width="2"/>`;
+        windows += `<line x1="${wx}" y1="${wy + gap}" x2="${wx + ww}" y2="${wy + gap}" stroke="#6bb5ff" stroke-width="2"/>`;
+      } else if (win.wall === 'north') {
+        const wx = rx + wp;
+        const wy = ry;
+        windows += `<line x1="${wx}" y1="${wy - gap}" x2="${wx + ww}" y2="${wy - gap}" stroke="#6bb5ff" stroke-width="2"/>`;
+        windows += `<line x1="${wx}" y1="${wy + gap}" x2="${wx + ww}" y2="${wy + gap}" stroke="#6bb5ff" stroke-width="2"/>`;
+      } else if (win.wall === 'east') {
+        const wx = rx + rw;
+        const wy = ry + rh - wp - ww;
+        windows += `<line x1="${wx - gap}" y1="${wy}" x2="${wx - gap}" y2="${wy + ww}" stroke="#6bb5ff" stroke-width="2"/>`;
+        windows += `<line x1="${wx + gap}" y1="${wy}" x2="${wx + gap}" y2="${wy + ww}" stroke="#6bb5ff" stroke-width="2"/>`;
+      } else if (win.wall === 'west') {
+        const wx = rx;
+        const wy = ry + rh - wp - ww;
+        windows += `<line x1="${wx - gap}" y1="${wy}" x2="${wx - gap}" y2="${wy + ww}" stroke="#6bb5ff" stroke-width="2"/>`;
+        windows += `<line x1="${wx + gap}" y1="${wy}" x2="${wx + gap}" y2="${wy + ww}" stroke="#6bb5ff" stroke-width="2"/>`;
+      }
+    }
+  }
+
+  // Dimension annotations
+  if (params.showDimensions !== false) {
+    const bx = toX(0);
+    const by = toY(params.totalDepth);
+    const bw = params.totalWidth * SCALE;
+    const bh = params.totalDepth * SCALE;
+    // Width annotation (bottom)
+    dims += `<line x1="${bx}" y1="${by + bh + 20}" x2="${bx + bw}" y2="${by + bh + 20}" stroke="#888" stroke-width="1" marker-start="url(#arrow)" marker-end="url(#arrow)"/>`;
+    dims += `<text x="${bx + bw / 2}" y="${by + bh + 35}" text-anchor="middle" font-family="Arial" font-size="11" fill="#555">${params.totalWidth}′</text>`;
+    // Depth annotation (right)
+    dims += `<line x1="${bx + bw + 20}" y1="${by}" x2="${bx + bw + 20}" y2="${by + bh}" stroke="#888" stroke-width="1"/>`;
+    dims += `<text x="${bx + bw + 35}" y="${by + bh / 2}" text-anchor="middle" font-family="Arial" font-size="11" fill="#555" transform="rotate(90,${bx + bw + 35},${by + bh / 2})">${params.totalDepth}′</text>`;
+  }
+
+  // Title
+  const title = `<text x="${svgW / 2}" y="22" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="600" fill="#111">${params.title}</text>`;
+
+  // North arrow
+  const nax = svgW - 30;
+  const nay = 30;
+  const northArrow = `<g transform="translate(${nax},${nay})">
+    <polygon points="0,-12 4,4 0,0 -4,4" fill="#333"/>
+    <text x="0" y="18" text-anchor="middle" font-family="Arial" font-size="9" fill="#333" font-weight="bold">N</text>
+  </g>`;
+
+  // Arrow marker defs
+  const defs = `<defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#888"/>
+    </marker>
+  </defs>`;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
+  ${defs}
+  ${bg}
+  ${paths}
+  ${doors}
+  ${windows}
+  ${labels}
+  ${dims}
+  ${title}
+  ${northArrow}
+</svg>`;
+}
+
+// ── New tools (appended to existing tools array at runtime) ──────────────────
+
+const newTools = [
+  {
+    type: 'function',
+    function: {
+      name: 'plan_design',
+      description:
+        'Create a structured design plan before building. MUST be called first in plan mode.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          overview: { type: 'string' },
+          steps: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                action: { type: 'string' },
+                tool: { type: 'string' },
+              },
+              required: ['id', 'action', 'tool'],
+            },
+          },
+          materials: { type: 'array', items: { type: 'string' } },
+          complexity: { type: 'string', enum: ['simple', 'medium', 'complex'] },
+        },
+        required: ['title', 'overview', 'steps', 'materials', 'complexity'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'create_floor_plan',
+      description:
+        'Generate a 2D architectural floor plan as SVG. Provide complete room layout.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          totalWidth: {
+            type: 'number',
+            description: 'Total house width in feet',
+          },
+          totalDepth: {
+            type: 'number',
+            description: 'Total house depth in feet',
+          },
+          wallThickness: { type: 'number' },
+          rooms: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                x: { type: 'number' },
+                y: { type: 'number' },
+                width: { type: 'number' },
+                depth: { type: 'number' },
+                doors: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      wall: {
+                        type: 'string',
+                        enum: ['north', 'south', 'east', 'west'],
+                      },
+                      position: { type: 'number' },
+                      width: { type: 'number' },
+                    },
+                  },
+                },
+                windows: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      wall: {
+                        type: 'string',
+                        enum: ['north', 'south', 'east', 'west'],
+                      },
+                      position: { type: 'number' },
+                      width: { type: 'number' },
+                    },
+                  },
+                },
+              },
+              required: ['name', 'x', 'y', 'width', 'depth'],
+            },
+          },
+          showDimensions: { type: 'boolean' },
+          showLabels: { type: 'boolean' },
+        },
+        required: ['title', 'totalWidth', 'totalDepth', 'rooms'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'add_feature',
+      description:
+        'Add a design feature to the current model (hole, fillet, chamfer, shell, emboss text, pattern).',
+      parameters: {
+        type: 'object',
+        properties: {
+          featureType: {
+            type: 'string',
+            enum: [
+              'hole',
+              'fillet',
+              'chamfer',
+              'shell',
+              'emboss_text',
+              'linear_pattern',
+              'mirror',
+              'thread',
+            ],
+          },
+          description: {
+            type: 'string',
+            description: 'Natural language description of the feature',
+          },
+          params: { type: 'object' },
+        },
+        required: ['featureType', 'description'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'apply_material',
+      description:
+        'Apply a realistic material or texture to a component by updating its color in the model.',
+      parameters: {
+        type: 'object',
+        properties: {
+          component: { type: 'string', description: 'Component name or "all"' },
+          materialName: {
+            type: 'string',
+            description:
+              'Material key: brushed_aluminum, dark_walnut, matte_black_plastic, stainless_steel, brass, copper, red_brick, concrete, glass_clear, etc.',
+          },
+          color: {
+            type: 'array',
+            items: { type: 'number' },
+            description: 'Optional RGB override [0–1, 0–1, 0–1]',
+          },
+          finish: {
+            type: 'string',
+            enum: ['matte', 'glossy', 'metallic', 'rough', 'satin'],
+          },
+        },
+        required: ['component', 'materialName'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'validate_design',
+      description:
+        'Validate the current design for printability, proportions, and real-world feasibility.',
+      parameters: {
+        type: 'object',
+        properties: {
+          checks: {
+            type: 'array',
+            items: {
+              type: 'string',
+              enum: [
+                'printability',
+                'proportions',
+                'clearances',
+                'structural',
+                'tolerances',
+              ],
+            },
+          },
+        },
+        required: ['checks'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'render_view',
+      description:
+        'Request a specific camera view of the model (stored for viewer to apply).',
+      parameters: {
+        type: 'object',
+        properties: {
+          viewType: {
+            type: 'string',
+            enum: [
+              'isometric',
+              'top',
+              'front',
+              'side',
+              'perspective',
+              'exploded',
+            ],
+          },
+          exportFormat: { type: 'string', enum: ['3d', 'svg'] },
+        },
+        required: ['viewType'],
+      },
+    },
+  },
+];
+
+// ── Non-streaming single turn (used by agentic loop) ─────────────────────────
+
+async function runAgentTurn(
+  messages: OpenAIMessage[],
+  activeTools: unknown[],
+  model: string,
+  thinking: boolean,
+): Promise<{
+  text: string;
+  toolCalls: Array<{ id: string; name: string; arguments: string }>;
+  finishReason: string;
+}> {
+  const body: OpenRouterRequest = {
+    model,
+    messages,
+    tools: activeTools,
+    max_tokens: 4000,
+  };
+  if (thinking) {
+    body.reasoning = { max_tokens: 3000 };
+    body.max_tokens = 7000;
+  }
+
+  const resp = await fetch(OPENROUTER_API_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${OPENROUTER_API_KEY}`,
+      'HTTP-Referer': 'https://adam-cad.com',
+      'X-Title': 'Adam CAD',
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!resp.ok) {
+    throw new Error(`OpenRouter error: ${resp.status} ${await resp.text()}`);
+  }
+
+  const data = await resp.json();
+  const choice = data.choices?.[0];
+  const msg = choice?.message ?? {};
+  const rawCalls: Array<{
+    id: string;
+    function: { name: string; arguments: string };
+  }> = msg.tool_calls ?? [];
+
+  return {
+    text: typeof msg.content === 'string' ? msg.content : '',
+    toolCalls: rawCalls.map((tc) => ({
+      id: tc.id,
+      name: tc.function.name,
+      arguments: tc.function.arguments,
+    })),
+    finishReason: choice?.finish_reason ?? 'stop',
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -842,6 +1333,7 @@ Deno.serve(async (req) => {
     newMessageId,
     thinking,
     mode,
+    agentMode,
   }: {
     messageId: string;
     conversationId: string;
@@ -849,6 +1341,7 @@ Deno.serve(async (req) => {
     newMessageId: string;
     thinking?: boolean;
     mode?: string;
+    agentMode?: string;
   } = await req.json();
 
   const isArchitecture = mode === 'architecture';
@@ -973,14 +1466,411 @@ Deno.serve(async (req) => {
       }),
     );
 
-    // Prepare request body
-    const agentPrompt = isArchitecture
-      ? ARCHITECTURE_AGENT_PROMPT
-      : PARAMETRIC_AGENT_PROMPT;
+    // ── Select system prompt based on mode ──────────────────────────────────
+    let agentPrompt: string;
+    if (agentMode === 'plan') {
+      agentPrompt = PLAN_AGENT_PROMPT;
+    } else if (agentMode === 'precision') {
+      agentPrompt = PRECISION_AGENT_PROMPT;
+    } else if (agentMode === 'floor-plan') {
+      agentPrompt = FLOOR_PLAN_AGENT_PROMPT;
+    } else if (agentMode === 'isometric') {
+      agentPrompt = ISOMETRIC_AGENT_PROMPT;
+    } else if (isArchitecture) {
+      agentPrompt = ARCHITECTURE_AGENT_PROMPT;
+    } else {
+      agentPrompt = PARAMETRIC_AGENT_PROMPT;
+    }
+
+    // ── Build active tool list (base + new tools for agent modes) ────────────
+    const isAgentMode = agentMode && agentMode !== 'standard';
+    const activeTools = isAgentMode ? [...tools, ...newTools] : tools;
+
+    // ── Agentic multi-turn loop (plan / agent / precision / floor-plan / isometric) ──
+    if (isAgentMode) {
+      const MAX_TURNS = agentMode === 'agent' ? 8 : 6;
+      const agentMessages: OpenAIMessage[] = [
+        { role: 'system', content: agentPrompt },
+        ...messagesToSend,
+      ];
+
+      const responseStream = new ReadableStream({
+        async start(controller) {
+          // ── Tool handler for agentic path ──────────────────────────────────
+          async function agentHandleTool(tc: {
+            id: string;
+            name: string;
+            arguments: string;
+          }) {
+            let parsed: Record<string, unknown> = {};
+            try {
+              parsed = JSON.parse(tc.arguments);
+            } catch {
+              /* leave empty */
+            }
+
+            if (tc.name === 'plan_design') {
+              content = { ...content, plan: parsed as Content['plan'] };
+              streamMessage(controller, { ...newMessageData, content });
+            } else if (tc.name === 'create_floor_plan') {
+              const svg = generateFloorPlanSVG(
+                parsed as unknown as FloorPlanParams,
+              );
+              content = { ...content, floorPlan: svg };
+              streamMessage(controller, { ...newMessageData, content });
+            } else if (tc.name === 'apply_material') {
+              const { materialName, color, component } = parsed as {
+                materialName: string;
+                color?: [number, number, number];
+                component: string;
+              };
+              const rgb: [number, number, number] = color ??
+                MATERIAL_COLORS[materialName] ?? [0.7, 0.7, 0.7];
+              const baseCode = content.artifact?.code;
+              if (baseCode) {
+                const rgbStr = `[${rgb[0]}, ${rgb[1]}, ${rgb[2]}]`;
+                let updated = baseCode;
+                if (component === 'all') {
+                  // Wrap entire model in a color call (top-level)
+                  updated = `color(${rgbStr})\n${baseCode}`;
+                } else {
+                  // Replace existing color() for that render_if component
+                  updated = baseCode.replace(
+                    new RegExp(
+                      `(render_if\\("${component}"\\)\\s*\\{[\\s\\S]*?)(color\\([^)]+\\))`,
+                      'm',
+                    ),
+                    `$1color(${rgbStr})`,
+                  );
+                }
+                content = {
+                  ...content,
+                  artifact: {
+                    ...content.artifact!,
+                    code: updated,
+                    parameters: parseParameters(updated),
+                  },
+                };
+                streamMessage(controller, { ...newMessageData, content });
+              }
+            } else if (tc.name === 'validate_design') {
+              const code = content.artifact?.code ?? '';
+              const issues: Content['validationReport'] = [];
+              if (!code) {
+                issues.push({
+                  type: 'error',
+                  message: 'No model to validate yet.',
+                });
+              } else {
+                if (
+                  !code.includes('difference(') &&
+                  !code.includes('union(') &&
+                  code.split('\n').length < 10
+                )
+                  issues.push({
+                    type: 'info',
+                    message: 'Simple solid — looks printable.',
+                  });
+                if (code.match(/translate\(\[0,\s*0,\s*-/))
+                  issues.push({
+                    type: 'warning',
+                    message:
+                      'Geometry below Z=0 — may not sit flat on the build plate.',
+                    suggestion: 'Translate the model up so it rests on Z=0.',
+                  });
+                if (!code.match(/\$fn\s*=/))
+                  issues.push({
+                    type: 'info',
+                    message:
+                      'No $fn set — cylinders/spheres will use default resolution.',
+                    suggestion: 'Add $fn=64 for smooth curves.',
+                  });
+              }
+              content = { ...content, validationReport: issues };
+              streamMessage(controller, { ...newMessageData, content });
+            } else if (tc.name === 'render_view') {
+              const { viewType } = parsed as {
+                viewType: Content['requestedView'];
+              };
+              content = { ...content, requestedView: viewType };
+              streamMessage(controller, { ...newMessageData, content });
+            } else if (tc.name === 'add_feature') {
+              // Delegate to code generation like build_parametric_model
+              const {
+                featureType,
+                description,
+                params: fp,
+              } = parsed as {
+                featureType: string;
+                description: string;
+                params?: unknown;
+              };
+              const baseCode = content.artifact?.code ?? '';
+              const prompt = `Add ${featureType} feature to the existing model: ${description}${fp ? '. Params: ' + JSON.stringify(fp) : ''}`;
+              const codePrompt = isArchitecture
+                ? ARCHITECTURE_CODE_PROMPT
+                : STRICT_CODE_PROMPT;
+              const codeResp = await fetch(OPENROUTER_API_URL, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${OPENROUTER_API_KEY}`,
+                  'HTTP-Referer': 'https://adam-cad.com',
+                  'X-Title': 'Adam CAD',
+                },
+                body: JSON.stringify({
+                  model,
+                  messages: [
+                    { role: 'system', content: codePrompt },
+                    ...messagesToSend,
+                    { role: 'assistant', content: baseCode },
+                    { role: 'user', content: prompt },
+                  ],
+                  max_tokens: 4000,
+                }),
+              });
+              if (codeResp.ok) {
+                const codeData = await codeResp.json();
+                let newCode: string =
+                  codeData.choices?.[0]?.message?.content?.trim() ?? '';
+                const cbm = newCode.match(
+                  /^```(?:openscad)?\n?([\s\S]*?)\n?```$/,
+                );
+                if (cbm) newCode = cbm[1].trim();
+                if (newCode) {
+                  content = {
+                    ...content,
+                    artifact: {
+                      title: content.artifact?.title ?? 'Adam Object',
+                      version: 'v1',
+                      code: newCode,
+                      parameters: parseParameters(newCode),
+                    },
+                  };
+                  streamMessage(controller, { ...newMessageData, content });
+                }
+              }
+            } else if (tc.name === 'build_parametric_model') {
+              // Replicate existing build_parametric_model logic inline
+              const toolInput = parsed as {
+                text?: string;
+                imageIds?: string[];
+                baseCode?: string;
+                error?: string;
+              };
+              const baseContext: OpenAIMessage[] = toolInput.baseCode
+                ? [{ role: 'assistant' as const, content: toolInput.baseCode }]
+                : [];
+              const userText = newMessage?.content.text ?? '';
+              const finalUserMsg: OpenAIMessage[] =
+                baseContext.length > 0 || toolInput.error
+                  ? [
+                      {
+                        role: 'user' as const,
+                        content: toolInput.error
+                          ? `${userText}\n\nFix: ${toolInput.error}`
+                          : userText,
+                      },
+                    ]
+                  : [];
+              const codePrompt = isArchitecture
+                ? ARCHITECTURE_CODE_PROMPT
+                : STRICT_CODE_PROMPT;
+              const [codeResult, titleResult] = await Promise.allSettled([
+                fetch(OPENROUTER_API_URL, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${OPENROUTER_API_KEY}`,
+                    'HTTP-Referer': 'https://adam-cad.com',
+                    'X-Title': 'Adam CAD',
+                  },
+                  body: JSON.stringify({
+                    model,
+                    messages: [
+                      { role: 'system', content: codePrompt },
+                      ...messagesToSend,
+                      ...baseContext,
+                      ...finalUserMsg,
+                    ],
+                    max_tokens: 4000,
+                  }),
+                }).then(async (r) => {
+                  if (!r.ok) throw new Error(`${r.status}`);
+                  return r.json();
+                }),
+                generateTitleFromMessages(messagesToSend),
+              ]);
+              let code = '';
+              if (codeResult.status === 'fulfilled')
+                code =
+                  codeResult.value.choices?.[0]?.message?.content?.trim() ?? '';
+              const cbm2 = code.match(/^```(?:openscad)?\n?([\s\S]*?)\n?```$/);
+              if (cbm2) code = cbm2[1].trim();
+              const defaultTitle = isArchitecture
+                ? 'Parametrix Object'
+                : 'Adam Object';
+              const title =
+                titleResult.status === 'fulfilled'
+                  ? titleResult.value
+                  : defaultTitle;
+              if (code) {
+                content = {
+                  ...content,
+                  artifact: {
+                    title,
+                    version: 'v1',
+                    code,
+                    parameters: parseParameters(code),
+                  },
+                };
+                streamMessage(controller, { ...newMessageData, content });
+              }
+            } else if (tc.name === 'apply_parameter_changes') {
+              const { updates } = parsed as {
+                updates: Array<{ name: string; value: string }>;
+              };
+              let baseCode = content.artifact?.code;
+              if (!baseCode)
+                baseCode = [...messages]
+                  .reverse()
+                  .find(
+                    (m) => m.role === 'assistant' && m.content.artifact?.code,
+                  )?.content.artifact?.code;
+              if (baseCode && updates?.length) {
+                let patchedCode = baseCode;
+                const currentParams = parseParameters(baseCode);
+                for (const upd of updates) {
+                  const target = currentParams.find((p) => p.name === upd.name);
+                  if (!target) continue;
+                  let coerced: string | number | boolean = upd.value;
+                  try {
+                    if (target.type === 'number') coerced = Number(upd.value);
+                    else if (target.type === 'boolean')
+                      coerced = String(upd.value) === 'true';
+                  } catch {
+                    coerced = upd.value;
+                  }
+                  patchedCode = patchedCode.replace(
+                    new RegExp(
+                      `^\\s*(${escapeRegExp(target.name)}\\s*=\\s*)[^;]+;([\\t\\f\\cK ]*\\/\\/[^\\n]*)?`,
+                      'm',
+                    ),
+                    (_full: string, g1: string, g2: string) =>
+                      target.type === 'string'
+                        ? `${g1}"${String(coerced).replace(/"/g, '\\"')}";${g2 ?? ''}`
+                        : `${g1}${coerced};${g2 ?? ''}`,
+                  );
+                }
+                content = {
+                  ...content,
+                  artifact: {
+                    title: content.artifact?.title ?? 'Adam Object',
+                    version: content.artifact?.version ?? 'v1',
+                    code: patchedCode,
+                    parameters: parseParameters(patchedCode),
+                  },
+                };
+                streamMessage(controller, { ...newMessageData, content });
+              }
+            }
+          }
+
+          try {
+            for (let turn = 0; turn < MAX_TURNS; turn++) {
+              content = { ...content, agentTurn: turn + 1 };
+              streamMessage(controller, { ...newMessageData, content });
+
+              const { text, toolCalls, finishReason } = await runAgentTurn(
+                agentMessages,
+                activeTools,
+                model,
+                thinking ?? false,
+              );
+
+              if (text) {
+                content = {
+                  ...content,
+                  text: (content.text ?? '') + (turn > 0 ? '\n' : '') + text,
+                };
+                streamMessage(controller, { ...newMessageData, content });
+              }
+
+              if (finishReason !== 'tool_calls' || toolCalls.length === 0)
+                break;
+
+              agentMessages.push({
+                role: 'assistant' as const,
+                content: text || null,
+                tool_calls: toolCalls.map((tc) => ({
+                  id: tc.id,
+                  type: 'function' as const,
+                  function: { name: tc.name, arguments: tc.arguments },
+                })),
+              } as OpenAIMessage);
+
+              for (const tc of toolCalls) {
+                await agentHandleTool(tc);
+                agentMessages.push({
+                  role: 'tool' as const,
+                  tool_call_id: tc.id,
+                  content: JSON.stringify({ success: true }),
+                } as OpenAIMessage);
+              }
+            }
+          } catch (error) {
+            console.error('Agent loop error:', error);
+            if (!content.text && !content.artifact) {
+              content = {
+                ...content,
+                text: 'An error occurred while processing your request.',
+              };
+            }
+          } finally {
+            if (!content.artifact && content.text) {
+              const extractedCode = extractOpenSCADCodeFromText(content.text);
+              if (extractedCode) {
+                const title = await generateTitleFromMessages(messagesToSend);
+                content = {
+                  ...content,
+                  text: undefined,
+                  artifact: {
+                    title,
+                    version: 'v1',
+                    code: extractedCode,
+                    parameters: parseParameters(extractedCode),
+                  },
+                };
+              }
+            }
+            const { data: finalData } = await supabaseClient
+              .from('messages')
+              .update({ content })
+              .eq('id', newMessageData.id)
+              .select()
+              .single()
+              .overrideTypes<{ content: Content; role: 'assistant' }>();
+            if (finalData) streamMessage(controller, finalData as Message);
+            controller.close();
+          }
+        },
+      });
+
+      return new Response(responseStream, {
+        headers: {
+          'Content-Type': 'text/plain',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+          ...corsHeaders,
+        },
+      });
+    }
+
+    // ── Standard single-turn streaming (existing behavior) ───────────────────
     const requestBody: OpenRouterRequest = {
       model,
       messages: [{ role: 'system', content: agentPrompt }, ...messagesToSend],
-      tools,
+      tools: activeTools,
       stream: true,
       max_tokens: 4000,
     };
@@ -1000,8 +1890,8 @@ Deno.serve(async (req) => {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${OPENROUTER_API_KEY}`,
-        'HTTP-Referer': 'https://parametrix.app',
-        'X-Title': 'Parametrix',
+        'HTTP-Referer': 'https://adam-cad.com',
+        'X-Title': 'Adam CAD',
       },
       body: JSON.stringify(requestBody),
     });
@@ -1267,8 +2157,8 @@ Deno.serve(async (req) => {
                 headers: {
                   'Content-Type': 'application/json',
                   Authorization: `Bearer ${OPENROUTER_API_KEY}`,
-                  'HTTP-Referer': 'https://parametrix.app',
-                  'X-Title': 'Parametrix',
+                  'HTTP-Referer': 'https://adam-cad.com',
+                  'X-Title': 'Adam CAD',
                 },
                 body: JSON.stringify(codeRequestBody),
               }).then(async (r) => {
@@ -1297,7 +2187,9 @@ Deno.serve(async (req) => {
               code = match[1].trim();
             }
 
-            const defaultTitle = 'Parametrix Object';
+            const defaultTitle = isArchitecture
+              ? 'Parametrix Object'
+              : 'Adam Object';
             let title =
               titleResult.status === 'fulfilled'
                 ? titleResult.value
@@ -1389,7 +2281,7 @@ Deno.serve(async (req) => {
             }
 
             const artifact: ParametricArtifact = {
-              title: content.artifact?.title || 'Parametrix Object',
+              title: content.artifact?.title || 'Adam Object',
               version: content.artifact?.version || 'v1',
               code: patchedCode,
               parameters: parseParameters(patchedCode),

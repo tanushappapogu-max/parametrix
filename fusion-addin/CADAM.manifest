@@ -1,0 +1,13 @@
+{
+  "autodeskProduct": "FUSION",
+  "type": "addin",
+  "id": "com.cadam.fusion360.addin",
+  "author": "CADAM",
+  "description": {
+    "": "CADAM AI CAD Assistant for Fusion 360"
+  },
+  "version": "1.0.0",
+  "runOnStartup": false,
+  "supportedOS": "windows|mac",
+  "editEnabled": true
+}

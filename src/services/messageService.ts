@@ -159,12 +159,14 @@ export function useParametricChatMutation({
       conversationId,
       thinking,
       mode,
+      agentMode,
     }: {
       model: Model;
       messageId: string;
       conversationId: string;
       thinking?: boolean;
       mode?: string;
+      agentMode?: string;
     }) => {
       const newMessageId = crypto.randomUUID();
       let initialized = false;
@@ -188,6 +190,7 @@ export function useParametricChatMutation({
             newMessageId,
             thinking,
             mode,
+            agentMode,
           }),
         },
       );
@@ -349,7 +352,7 @@ export function useSendContentMutation({
   >;
 }) {
   const { mutateAsync: insertMessageAsync } = useInsertMessageMutation();
-  const { mode } = useMode();
+  const { mode, agentMode } = useMode();
 
   const { mutateAsync: sendToParametricChat } = useParametricChatMutation({
     conversationId: conversation.id,
@@ -371,6 +374,7 @@ export function useSendContentMutation({
         conversationId: conversation.id,
         thinking: content.thinking,
         mode,
+        agentMode,
       });
     },
   });
@@ -429,7 +433,7 @@ export function useUpdateMessageOptimisticMutation() {
 
 export function useEditMessageMutation() {
   const { conversation } = useConversation();
-  const { mode } = useMode();
+  const { mode, agentMode } = useMode();
 
   const { mutateAsync: insertMessageAsync } = useInsertMessageMutation();
 
@@ -453,6 +457,7 @@ export function useEditMessageMutation() {
         conversationId: conversation.id,
         thinking: updatedMessage.content.thinking,
         mode,
+        agentMode,
       });
     },
     onError: (error) => {
@@ -461,10 +466,9 @@ export function useEditMessageMutation() {
   });
 }
 
-
 export function useRetryMessageMutation() {
   const { conversation, updateConversationAsync } = useConversation();
-  const { mode } = useMode();
+  const { mode, agentMode } = useMode();
 
   const { mutateAsync: sendToParametricChat } = useParametricChatMutation({
     conversationId: conversation.id,
@@ -492,6 +496,7 @@ export function useRetryMessageMutation() {
         conversationId: conversation.id,
         thinking,
         mode,
+        agentMode,
       });
     },
     onError: (error) => {
@@ -587,4 +592,3 @@ export function useIsLoading() {
     !!isRetryingMessage;
   return isSending;
 }
-

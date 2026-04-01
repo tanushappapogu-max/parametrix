@@ -3,6 +3,7 @@ import { useCurrentMessage } from '@/contexts/CurrentMessageContext';
 import Loader from './Loader';
 import { OpenSCADViewer } from './OpenSCADViewer';
 import { useIsLoading } from '@/services/messageService';
+import { FloorPlanViewer } from '@/components/FloorPlanViewer';
 
 export function ViewerSection() {
   const isLoading = useIsLoading();
@@ -16,13 +17,24 @@ export function ViewerSection() {
         </div>
       ) : (
         <div className="flex h-full w-full flex-1 flex-col items-center justify-center gap-2">
-          {message?.content.images && Array.isArray(message.content.images) && (
-            <ImageGallery imageIds={message.content.images} />
+          {message?.content.floorPlan ? (
+            <div className="h-full w-full p-4">
+              <FloorPlanViewer
+                svg={message.content.floorPlan}
+                title={message.content.artifact?.title}
+              />
+            </div>
+          ) : (
+            <>
+              {message?.content.images &&
+                Array.isArray(message.content.images) && (
+                  <ImageGallery imageIds={message.content.images} />
+                )}
+              {message?.content.artifact?.code && <OpenSCADViewer />}
+            </>
           )}
-          {message?.content.artifact?.code && <OpenSCADViewer />}
         </div>
       )}
     </div>
   );
 }
-

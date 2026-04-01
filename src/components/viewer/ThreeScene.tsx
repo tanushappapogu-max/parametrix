@@ -276,12 +276,39 @@ const VIEW_MODE_CONFIG: { mode: ViewMode; label: string; icon: typeof Box }[] =
     { mode: 'xray', label: 'X-Ray', icon: Scan },
   ];
 
+/**
+ * Renders the interior scan mesh semi-transparently.
+ * The geometry must already be centred at the origin (done in scanUtils.centerGeometry).
+ */
+function ScanMesh({ geometry }: { geometry: THREE.BufferGeometry }) {
+  return (
+    <mesh
+      geometry={geometry}
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[0, 0, 0]}
+    >
+      <meshStandardMaterial
+        color="#C77DFF"
+        transparent
+        opacity={0.3}
+        side={THREE.DoubleSide}
+        depthWrite={false}
+      />
+    </mesh>
+  );
+}
+
 interface ThreeSceneProps {
   geometry: THREE.BufferGeometry;
   componentGeometries?: Map<string, THREE.BufferGeometry> | null;
+  scanGeometry?: THREE.BufferGeometry | null;
 }
 
-export function ThreeScene({ geometry, componentGeometries }: ThreeSceneProps) {
+export function ThreeScene({
+  geometry,
+  componentGeometries,
+  scanGeometry,
+}: ThreeSceneProps) {
   const { color } = useColor();
   const { mode } = useMode();
   const {
@@ -463,6 +490,9 @@ export function ThreeScene({ geometry, componentGeometries }: ThreeSceneProps) {
             <GroundPlane yPosition={groundY} />
           )}
         </Center>
+
+        {/* Interior scan overlay — rendered outside <Center> since it is already centred manually */}
+        {scanGeometry && <ScanMesh geometry={scanGeometry} />}
 
         <CameraManager geometry={geometry} />
         <OrbitControls

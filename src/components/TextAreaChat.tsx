@@ -14,6 +14,8 @@ import {
   CircleX,
   Box,
   Wand2,
+  ScanLine,
+  X,
 } from 'lucide-react';
 import { cn, PARAMETRIC_MODELS } from '@/lib/utils';
 import { Content, Conversation, Model } from '@shared/types';
@@ -34,6 +36,16 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { processSTL, isValidSTL } from '@/utils/meshUtils';
 import { MeshFilesContext } from '@/contexts/MeshFilesContext';
 import { useMode } from '@/contexts/ModeContext';
+import {
+  parseScanFile,
+  isValidScanFile,
+  getScanFileExtension,
+  extractBoundingBox,
+  centerGeometry,
+  type ScanBoundingBox,
+} from '@/utils/scanUtils';
+import { ScanImportPanel } from '@/components/ScanImportPanel';
+import { ScanGeometryContext } from '@/contexts/ScanGeometryContext';
 
 interface TextAreaChatProps {
   onSubmit: (content: Content) => void;
@@ -51,6 +63,13 @@ const VALID_IMAGE_FORMATS = [
   'image/png',
   'image/webp',
 ];
+
+/** Calibrated scan state stored after the user completes scale calibration. */
+interface CalibratedScan {
+  boundingBox: ScanBoundingBox;
+  wallThickness: number;
+  storageKey: string;
+}
 
 function TextAreaChat({
   onSubmit,
@@ -77,7 +96,20 @@ function TextAreaChat({
   const { images, setImages, meshUpload, setMeshUpload } = useItemSelection();
   // MeshFilesContext is optional (only available in EditorView)
   const meshFilesContext = useContext(MeshFilesContext);
+  // ScanGeometryContext is optional (only available in EditorView)
+  const { setScanGeometry } = useContext(ScanGeometryContext);
   const { mode } = useMode();
+
+  // --- Interior scan state ---
+  const [isScanParsing, setIsScanParsing] = useState(false);
+  const [showCalibrationPanel, setShowCalibrationPanel] = useState(false);
+  const [rawScanBbox, setRawScanBbox] = useState<ScanBoundingBox | null>(null);
+  const [pendingScanStorageKey, setPendingScanStorageKey] = useState<
+    string | null
+  >(null);
+  const [calibratedScan, setCalibratedScan] = useState<CalibratedScan | null>(
+    null,
+  );
 
   // Check if current model supports thinking
   const selectedModelConfig = PARAMETRIC_MODELS.find((m) => m.id === model);
@@ -131,10 +163,19 @@ function TextAreaChat({
 
     // Debug the early return conditions
     const hasNoContent =
-      userImages.length === 0 && !input?.trim() && !meshUpload;
+      userImages.length === 0 &&
+      !input?.trim() &&
+      !meshUpload &&
+      !calibratedScan;
     const hasUploadingImages = images.some((img) => img.isUploading);
 
-    if (hasNoContent || disabled || hasUploadingImages || hasMeshProcessing) {
+    if (
+      hasNoContent ||
+      disabled ||
+      hasUploadingImages ||
+      hasMeshProcessing ||
+      isScanParsing
+    ) {
       return;
     }
 
@@ -148,6 +189,14 @@ function TextAreaChat({
         meshBoundingBox: meshUpload.boundingBox,
         meshFilename: meshUpload.filename,
       }),
+      // Include interior scan if calibrated
+      ...(calibratedScan && {
+        interiorScan: {
+          boundingBox: calibratedScan.boundingBox,
+          wallThickness: calibratedScan.wallThickness,
+          storageKey: calibratedScan.storageKey,
+        },
+      }),
       model: model,
       thinking: supportsThinking, // Automatically enable thinking for models that support it
     };
@@ -155,6 +204,11 @@ function TextAreaChat({
     setInput('');
     setImages([]);
     setMeshUpload(null);
+    // Clear scan state after submit
+    setCalibratedScan(null);
+    setRawScanBbox(null);
+    setPendingScanStorageKey(null);
+    setScanGeometry(null);
   };
 
   const { mutateAsync: uploadImageAsync } = useMutation({
@@ -286,6 +340,99 @@ function TextAreaChat({
         variant: 'destructive',
       });
     }
+  };
+
+  /**
+   * Handle an interior scan file upload (.stl, .obj, or .ply).
+   * Parses geometry, uploads raw file to the `scans` bucket, and
+   * opens the calibration panel.
+   */
+  const handleScanUpload = async (file: File) => {
+    const ext = getScanFileExtension(file);
+    if (!ext) return;
+
+    const meshId = crypto.randomUUID();
+    const storageKey = `scan-${meshId}.${ext}`;
+
+    setIsScanParsing(true);
+    try {
+      // Parse geometry client-side
+      const geometry = await parseScanFile(file);
+
+      const rawBbox = extractBoundingBox(geometry);
+      if (!rawBbox) {
+        toast({
+          title: 'Scan appears empty. Check the file.',
+          variant: 'destructive',
+        });
+        return;
+      }
+
+      // Center the geometry at the origin for rendering
+      centerGeometry(geometry);
+
+      // Upload raw scan file to `scans` bucket
+      const { error: uploadError } = await supabase.storage
+        .from('scans')
+        .upload(storageKey, file);
+
+      if (uploadError) throw uploadError;
+
+      // Store geometry in viewer context so ThreeScene can render it
+      setScanGeometry(geometry);
+
+      // Show calibration panel
+      setRawScanBbox(rawBbox);
+      setPendingScanStorageKey(storageKey);
+      setShowCalibrationPanel(true);
+    } catch (err) {
+      console.error('Error processing scan:', err);
+      toast({
+        title: 'Could not read scan file. Try exporting as STL.',
+        variant: 'destructive',
+      });
+      setScanGeometry(null);
+    } finally {
+      setIsScanParsing(false);
+    }
+  };
+
+  /** Called when the user completes calibration in ScanImportPanel. */
+  const handleCalibrationDone = (calibratedBbox: ScanBoundingBox) => {
+    if (!pendingScanStorageKey) return;
+    setCalibratedScan({
+      boundingBox: calibratedBbox,
+      wallThickness: 200, // default 200 mm wall thickness
+      storageKey: pendingScanStorageKey,
+    });
+    setShowCalibrationPanel(false);
+  };
+
+  /** Cancel scan import — discard parsed geometry and pending storage key. */
+  const handleScanCancel = () => {
+    setShowCalibrationPanel(false);
+    setRawScanBbox(null);
+    setPendingScanStorageKey(null);
+    setScanGeometry(null);
+    // Attempt to remove partially uploaded scan file (best-effort)
+    if (pendingScanStorageKey) {
+      supabase.storage
+        .from('scans')
+        .remove([pendingScanStorageKey])
+        .catch(() => {});
+    }
+  };
+
+  /** Remove a previously calibrated scan. */
+  const handleRemoveScan = () => {
+    if (calibratedScan?.storageKey) {
+      supabase.storage
+        .from('scans')
+        .remove([calibratedScan.storageKey])
+        .catch(() => {});
+    }
+    setCalibratedScan(null);
+    setScanGeometry(null);
   };
 
   const addItems = async (files: FileList) => {
@@ -462,6 +609,15 @@ function TextAreaChat({
     if (selectedItems && selectedItems.length > 0) {
       addItems(selectedItems);
     }
+  };
+
+  const handleScanFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file && isValidScanFile(file)) {
+      handleScanUpload(file);
+    }
+    // Reset the input so the same file can be selected again if needed
+    event.target.value = '';
   };
 
   const handleImageRemoved = async (image: MessageItem) => {
@@ -808,6 +964,27 @@ function TextAreaChat({
           </>
         )}
       </div>
+
+      {/* Scale calibration panel — appears when a scan has been uploaded but not yet calibrated */}
+      <AnimatePresence>
+        {showCalibrationPanel && rawScanBbox && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="mx-auto w-[95%] overflow-hidden"
+          >
+            <div className="py-2">
+              <ScanImportPanel
+                rawBoundingBox={rawScanBbox}
+                onCalibrated={handleCalibrationDone}
+                onCancel={handleScanCancel}
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <div
         ref={textAreaContainerZoneRef}
         className={cn(
@@ -840,6 +1017,34 @@ function TextAreaChat({
           }
         }}
       >
+        {/* Calibrated scan badge */}
+        <AnimatePresence>
+          {calibratedScan && (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              className="flex items-center gap-1.5 border-b border-adam-neutral-700 px-3 py-1.5"
+            >
+              <ScanLine className="h-3.5 w-3.5 text-[#C77DFF]" />
+              <span className="text-xs text-[#C77DFF]">
+                Interior scan: {Math.round(calibratedScan.boundingBox.x)}×
+                {Math.round(calibratedScan.boundingBox.y)}×
+                {Math.round(calibratedScan.boundingBox.z)} mm
+              </span>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleRemoveScan();
+                }}
+                className="ml-auto text-adam-text-secondary hover:text-adam-text-primary"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <div className="flex select-none items-center justify-between p-2">
           <div className="relative grid w-full">
             <Textarea
@@ -900,6 +1105,7 @@ function TextAreaChat({
         </div>
         <div className="flex items-center justify-between border-t border-adam-neutral-700 p-3">
           <div className="flex items-center gap-3">
+            {/* Existing image/STL upload button */}
             <div
               className={cn(
                 'transition-all duration-300 ease-out',
@@ -931,6 +1137,54 @@ function TextAreaChat({
                 )}
               </Button>
             </div>
+
+            {/* Interior scan import button — architecture mode only */}
+            {mode === 'architecture' && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div>
+                    <Button
+                      variant="outline"
+                      className={cn(
+                        'flex h-8 w-8 items-center gap-2 rounded-lg border p-0 text-sm transition-colors',
+                        calibratedScan
+                          ? 'border-[#C77DFF]/50 bg-[#C77DFF]/10 text-[#C77DFF] hover:bg-[#C77DFF]/20'
+                          : 'border-adam-neutral-700 bg-adam-neutral-950 text-adam-text-secondary hover:bg-adam-neutral-900',
+                      )}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (calibratedScan) {
+                          handleRemoveScan();
+                          return;
+                        }
+                        const fileInput = document.createElement('input');
+                        fileInput.type = 'file';
+                        fileInput.accept = '.stl,.obj,.ply';
+                        fileInput.onchange = (ev) =>
+                          handleScanFileChange(
+                            ev as unknown as ChangeEvent<HTMLInputElement>,
+                          );
+                        fileInput.click();
+                      }}
+                      disabled={
+                        disabled || isScanParsing || showCalibrationPanel
+                      }
+                    >
+                      {isScanParsing ? (
+                        <Loader2 className="h-5 w-5 animate-spin" />
+                      ) : (
+                        <ScanLine className="h-5 w-5" />
+                      )}
+                    </Button>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {calibratedScan
+                    ? 'Remove interior scan'
+                    : 'Import interior scan (.stl, .obj, .ply)'}
+                </TooltipContent>
+              </Tooltip>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -956,9 +1210,11 @@ function TextAreaChat({
                 (images.filter((img) => img.source !== 'mesh-render').length ===
                   0 &&
                   !input?.trim() &&
-                  !meshUpload) ||
+                  !meshUpload &&
+                  !calibratedScan) ||
                 images.some((img) => img.isUploading) ||
                 meshUpload?.isProcessing ||
+                isScanParsing ||
                 disabled
               }
             >

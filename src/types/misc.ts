@@ -38,5 +38,6 @@ export interface MeshUploadState {
   isProcessing: boolean;
   // The actual STL file content for OpenSCAD import
   fileContent: Blob;
+  // The file format (stl for regular mesh uploads, also used for scan uploads)
+  fileType?: 'stl' | 'obj' | 'ply';
 }
-
