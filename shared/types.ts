@@ -34,12 +34,6 @@ export type Content = {
   meshBoundingBox?: BoundingBox;
   // Filename for the uploaded mesh (sanitized, for use in OpenSCAD import())
   meshFilename?: string;
-  // Calibrated interior scan data for generating parametric exterior shells
-  interiorScan?: {
-    boundingBox: BoundingBox;
-    wallThickness: number;
-    storageKey: string;
-  };
   // For streaming support - shows in-progress tool calls
   toolCalls?: ToolCall[];
   thinking?: boolean;

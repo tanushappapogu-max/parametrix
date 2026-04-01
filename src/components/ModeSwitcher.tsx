@@ -1,35 +1,40 @@
 import { useMode } from '@/contexts/ModeContext';
-import { Building2, Cog } from 'lucide-react';
+import { Wrench, Landmark } from 'lucide-react';
 
 export function ModeSwitcher() {
-  const { mode, toggleMode } = useMode();
+  const { mode, setMode } = useMode();
 
   return (
-    <div className="flex items-center justify-center gap-1 rounded-lg bg-adam-neutral-950 p-1">
+    <div className="flex items-center gap-0.5 rounded-xl bg-adam-neutral-900/80 p-1">
       <button
-        onClick={() => mode !== 'engineering' && toggleMode()}
-        className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
+        onClick={() => setMode('engineering')}
+        className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all duration-200 ${
           mode === 'engineering'
-            ? 'bg-adam-blue text-white'
-            : 'text-adam-neutral-400 hover:text-adam-neutral-200'
+            ? 'bg-adam-blue text-white shadow-md shadow-adam-blue/25'
+            : 'text-adam-neutral-400 hover:bg-adam-neutral-800 hover:text-adam-neutral-100'
         }`}
       >
-        <Cog className="h-3.5 w-3.5" />
-        <span>Eng</span>
+        <Wrench className="h-3.5 w-3.5" />
+        <span>Engineering</span>
       </button>
       <button
-        onClick={() => mode !== 'architecture' && toggleMode()}
-        className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
+        onClick={() => setMode('architecture')}
+        className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all duration-200 ${
           mode === 'architecture'
             ? 'text-white'
-            : 'text-adam-neutral-400 hover:text-adam-neutral-200'
+            : 'text-adam-neutral-400 hover:bg-adam-neutral-800 hover:text-adam-neutral-100'
         }`}
         style={
-          mode === 'architecture' ? { backgroundColor: '#C77DFF' } : undefined
+          mode === 'architecture'
+            ? {
+                backgroundColor: '#C77DFF',
+                boxShadow: '0 4px 6px -1px rgba(199,125,255,0.25)',
+              }
+            : undefined
         }
       >
-        <Building2 className="h-3.5 w-3.5" />
-        <span>Arch</span>
+        <Landmark className="h-3.5 w-3.5" />
+        <span>Architecture</span>
       </button>
     </div>
   );

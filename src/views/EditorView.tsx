@@ -15,8 +15,6 @@ import { BlobContext } from '@/contexts/BlobContext';
 import { ColorContext } from '@/contexts/ColorContext';
 import { MaterialContext } from '@/contexts/MaterialContext';
 import { useMode } from '@/contexts/ModeContext';
-import * as THREE from 'three';
-import { ScanGeometryContext } from '@/contexts/ScanGeometryContext';
 
 export default function EditorView() {
   const { id: conversationId } = useParams();
@@ -39,9 +37,6 @@ export default function EditorView() {
   }, []);
   const clearZoneMaterials = useCallback(() => setZoneMaterials({}), []);
   const [detectedZones, setDetectedZones] = useState<DetectedZone[]>([]);
-  const [scanGeometry, setScanGeometry] = useState<THREE.BufferGeometry | null>(
-    null,
-  );
   const navigate = useNavigate();
   const { conversation, isConversationLoading } = useConversation();
 
@@ -92,15 +87,11 @@ export default function EditorView() {
               setDetectedZones,
             }}
           >
-            <ScanGeometryContext.Provider
-              value={{ scanGeometry, setScanGeometry }}
+            <SelectedItemsContext.Provider
+              value={{ images, setImages, meshUpload, setMeshUpload }}
             >
-              <SelectedItemsContext.Provider
-                value={{ images, setImages, meshUpload, setMeshUpload }}
-              >
-                <ParametricEditor />
-              </SelectedItemsContext.Provider>
-            </ScanGeometryContext.Provider>
+              <ParametricEditor />
+            </SelectedItemsContext.Provider>
           </MaterialContext.Provider>
         </ColorContext.Provider>
       </BlobContext.Provider>

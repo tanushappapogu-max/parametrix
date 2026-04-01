@@ -15,7 +15,6 @@ import { useSendContentMutation } from '@/services/messageService';
 import { useBlob } from '@/contexts/BlobContext';
 import { useMeshFiles } from '@/contexts/MeshFilesContext';
 import { useMode } from '@/contexts/ModeContext';
-import { useScanGeometry } from '@/contexts/ScanGeometryContext';
 import { generateTriplanarUVs } from '@/utils/architectureMaterials';
 
 // Extract import() filenames from OpenSCAD code
@@ -55,7 +54,6 @@ export function OpenSCADViewer() {
     error,
   } = useOpenSCAD();
   const { getMeshFile, hasMeshFile } = useMeshFiles();
-  const { scanGeometry } = useScanGeometry();
   const [geometry, setGeometry] = useState<BufferGeometry | null>(null);
   const [componentGeometries, setComponentGeometries] = useState<Map<
     string,
@@ -233,7 +231,6 @@ export function OpenSCADViewer() {
             <ThreeScene
               geometry={geometry}
               componentGeometries={componentGeometries}
-              scanGeometry={scanGeometry}
             />
           </div>
         ) : (

@@ -14,7 +14,6 @@ import {
   useSendContentMutation,
 } from '@/services/messageService';
 import { useMode } from '@/contexts/ModeContext';
-import { AgentModePicker } from '@/components/AgentModePicker';
 
 interface ChatSectionProps {
   messages: TreeNode<Message>[];
@@ -90,7 +89,6 @@ export function ChatSection({ messages }: ChatSectionProps) {
           </div>
         </div>
       </div>
-      <AgentModePicker />
       <ScrollArea
         className="relative w-full max-w-xl flex-1 px-2 py-0"
         ref={scrollAreaRef}
