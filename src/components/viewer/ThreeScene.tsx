@@ -28,11 +28,19 @@ import {
 } from '@/utils/architectureMaterials';
 import type { DetectedZone } from '@/contexts/MaterialContext';
 
+export type ViewAngle = 'default' | 'isometric' | 'top' | 'front' | 'side';
+
 /**
- * Handles auto-framing on new geometry.
+ * Handles auto-framing on new geometry and responding to view angle changes.
  * Uses OrbitControls via useThree().controls (set by makeDefault).
  */
-function CameraManager({ geometry }: { geometry: THREE.BufferGeometry }) {
+function CameraManager({
+  geometry,
+  viewAngle,
+}: {
+  geometry: THREE.BufferGeometry;
+  viewAngle: ViewAngle;
+}) {
   const { camera, controls } = useThree();
   const prevGeoId = useRef(-1);
 
@@ -44,6 +52,7 @@ function CameraManager({ geometry }: { geometry: THREE.BufferGeometry }) {
     return { maxDim: Math.max(rawSize.x, rawSize.z, rawSize.y) };
   }, [geometry]);
 
+  // Auto-frame on new geometry load
   useEffect(() => {
     if (geometry.id === prevGeoId.current) return;
     prevGeoId.current = geometry.id;
@@ -61,6 +70,33 @@ function CameraManager({ geometry }: { geometry: THREE.BufferGeometry }) {
       orbit.update();
     }
   }, [geometry, camera, controls, modelInfo]);
+
+  // Respond to explicit view angle changes
+  useEffect(() => {
+    if (viewAngle === 'default') return;
+    const dist = modelInfo.maxDim * 1.5;
+    let pos: THREE.Vector3;
+    if (viewAngle === 'isometric') {
+      pos = new THREE.Vector3(-dist * 0.7, dist * 0.7, dist * 0.7);
+    } else if (viewAngle === 'top') {
+      pos = new THREE.Vector3(0.001, dist * 2, 0.001);
+    } else if (viewAngle === 'front') {
+      pos = new THREE.Vector3(0, dist * 0.15, dist * 1.5);
+    } else {
+      // side
+      pos = new THREE.Vector3(dist * 1.5, dist * 0.15, 0);
+    }
+    camera.position.copy(pos);
+    camera.lookAt(0, 0, 0);
+    if (controls) {
+      const orbit = controls as unknown as {
+        target: THREE.Vector3;
+        update: () => void;
+      };
+      orbit.target.set(0, 0, 0);
+      orbit.update();
+    }
+  }, [viewAngle, camera, controls, modelInfo]);
 
   return null;
 }
@@ -279,9 +315,14 @@ const VIEW_MODE_CONFIG: { mode: ViewMode; label: string; icon: typeof Box }[] =
 interface ThreeSceneProps {
   geometry: THREE.BufferGeometry;
   componentGeometries?: Map<string, THREE.BufferGeometry> | null;
+  viewAngle?: ViewAngle;
 }
 
-export function ThreeScene({ geometry, componentGeometries }: ThreeSceneProps) {
+export function ThreeScene({
+  geometry,
+  componentGeometries,
+  viewAngle = 'default',
+}: ThreeSceneProps) {
   const { color } = useColor();
   const { mode } = useMode();
   const {
@@ -464,7 +505,7 @@ export function ThreeScene({ geometry, componentGeometries }: ThreeSceneProps) {
           )}
         </Center>
 
-        <CameraManager geometry={geometry} />
+        <CameraManager geometry={geometry} viewAngle={viewAngle} />
         <OrbitControls
           makeDefault
           enableDamping={true}

@@ -5,8 +5,6 @@ import {
   Layers,
   Bot,
   Crosshair,
-  LayoutGrid,
-  Boxes,
   Check,
   type LucideIcon,
 } from 'lucide-react';
@@ -22,8 +20,6 @@ const MODE_ICONS: Record<AgentMode, LucideIcon> = {
   plan: Layers,
   agent: Bot,
   precision: Crosshair,
-  'floor-plan': LayoutGrid,
-  isometric: Boxes,
 };
 
 const MODE_COLORS: Record<AgentMode, string> = {
@@ -31,8 +27,6 @@ const MODE_COLORS: Record<AgentMode, string> = {
   plan: '#F59E0B',
   agent: '#A855F7',
   precision: '#10B981',
-  'floor-plan': '#F97316',
-  isometric: '#06B6D4',
 };
 
 export function AgentModePicker() {

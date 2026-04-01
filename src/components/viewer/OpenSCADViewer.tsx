@@ -1,10 +1,20 @@
 import { useOpenSCAD } from '@/hooks/useOpenSCAD';
 import { useCallback, useEffect, useState, useRef, useMemo } from 'react';
-import { ThreeScene } from '@/components/viewer/ThreeScene';
+import { ThreeScene, type ViewAngle } from '@/components/viewer/ThreeScene';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import * as THREE from 'three';
 import { BufferGeometry } from 'three';
-import { Loader2, CircleAlert, Wrench } from 'lucide-react';
+import {
+  Loader2,
+  CircleAlert,
+  Wrench,
+  Box,
+  LayoutGrid,
+  ArrowUp,
+  ArrowRight,
+  Maximize2,
+  PlugZap,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import OpenSCADError from '@/lib/OpenSCADError';
 import { cn } from '@/lib/utils';
@@ -16,6 +26,7 @@ import { useBlob } from '@/contexts/BlobContext';
 import { useMeshFiles } from '@/contexts/MeshFilesContext';
 import { useMode } from '@/contexts/ModeContext';
 import { generateTriplanarUVs } from '@/utils/architectureMaterials';
+import { isFusionMode, fusionBridge } from '@/lib/fusionBridge';
 
 // Extract import() filenames from OpenSCAD code
 function extractImportFilenames(code: string): string[] {
@@ -62,6 +73,8 @@ export function OpenSCADViewer() {
   const [isCompilingComponents, setIsCompilingComponents] = useState(false);
   const { mutate: sendMessage } = useSendContentMutation({ conversation });
   const writtenFilesRef = useRef<Map<string, Blob>>(new Map());
+  const [viewAngle, setViewAngle] = useState<ViewAngle>('default');
+  const lastSyncedCodeRef = useRef<string | undefined>(undefined);
 
   const scadCode = currentMessage?.content.artifact?.code;
   const isArchitecture = mode === 'architecture';
@@ -220,18 +233,98 @@ export function OpenSCADViewer() {
     [sendMessage],
   );
 
+  // Reset view angle when switching to a new message
+  useEffect(() => {
+    setViewAngle('default');
+  }, [currentMessage?.id]);
+
+  // Auto-sync compiled model to Fusion 360 when running inside the add-in
+  useEffect(() => {
+    if (!geometry || !scadCode) return;
+    if (!isFusionMode()) return;
+    if (lastSyncedCodeRef.current === scadCode) return;
+    lastSyncedCodeRef.current = scadCode;
+    fusionBridge.sendOpenSCAD(scadCode);
+  }, [geometry, scadCode]);
+
+  const generateFloorPlan = useCallback(() => {
+    const newContent: Content = {
+      text: 'Analyze this architectural model and generate a 2D floor plan. Use the create_floor_plan tool to produce an SVG floor plan showing room layouts, walls, doors, and dimensions.',
+    };
+    sendMessage(newContent);
+  }, [sendMessage]);
+
   const isLastMessage =
     conversation.current_message_leaf_id === currentMessage?.id;
 
   return (
-    <div className="h-full w-full bg-adam-neutral-700/50 shadow-lg backdrop-blur-sm transition-all duration-300 ease-in-out">
+    <div className="relative h-full w-full bg-adam-neutral-700/50 shadow-lg backdrop-blur-sm transition-all duration-300 ease-in-out">
       <div className="h-full w-full">
         {geometry ? (
           <div className="h-full w-full">
             <ThreeScene
               geometry={geometry}
               componentGeometries={componentGeometries}
+              viewAngle={viewAngle}
             />
+            {/* View toolbar */}
+            <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-adam-neutral-700 bg-adam-neutral-950/90 px-2 py-1.5 shadow-xl backdrop-blur-sm">
+              {(
+                [
+                  { angle: 'isometric' as ViewAngle, icon: Box, label: 'Iso' },
+                  { angle: 'top' as ViewAngle, icon: ArrowUp, label: 'Top' },
+                  {
+                    angle: 'front' as ViewAngle,
+                    icon: Maximize2,
+                    label: 'Front',
+                  },
+                  {
+                    angle: 'side' as ViewAngle,
+                    icon: ArrowRight,
+                    label: 'Side',
+                  },
+                ] as const
+              ).map(({ angle, icon: Icon, label }) => (
+                <button
+                  key={angle}
+                  title={label}
+                  onClick={() =>
+                    setViewAngle(angle === viewAngle ? 'default' : angle)
+                  }
+                  className={cn(
+                    'flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-medium transition-colors',
+                    viewAngle === angle
+                      ? 'bg-adam-neutral-700 text-adam-text-primary'
+                      : 'text-adam-neutral-400 hover:bg-adam-neutral-800 hover:text-adam-neutral-200',
+                  )}
+                >
+                  <Icon className="h-3 w-3" />
+                  {label}
+                </button>
+              ))}
+              {isArchitecture && isLastMessage && (
+                <>
+                  <div className="mx-1 h-4 w-px bg-adam-neutral-700" />
+                  <button
+                    title="Generate Floor Plan"
+                    onClick={generateFloorPlan}
+                    className="flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-medium text-[#C77DFF] transition-colors hover:bg-[#C77DFF]/10"
+                  >
+                    <LayoutGrid className="h-3 w-3" />
+                    Floor Plan
+                  </button>
+                </>
+              )}
+              {isFusionMode() && (
+                <>
+                  <div className="mx-1 h-4 w-px bg-adam-neutral-700" />
+                  <span className="flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-medium text-emerald-400">
+                    <PlugZap className="h-3 w-3" />
+                    Fusion
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         ) : (
           <>

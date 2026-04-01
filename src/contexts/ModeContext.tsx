@@ -1,13 +1,7 @@
 import { createContext, useContext, useState, ReactNode } from 'react';
 
 export type BaseMode = 'engineering' | 'architecture';
-export type AgentMode =
-  | 'standard'
-  | 'plan'
-  | 'agent'
-  | 'precision'
-  | 'floor-plan'
-  | 'isometric';
+export type AgentMode = 'standard' | 'plan' | 'agent' | 'precision';
 
 export interface ModeConfig {
   label: string;
@@ -47,20 +41,6 @@ export const AGENT_MODES: Record<AgentMode, ModeConfig> = {
     icon: '🎯',
     baseMode: 'engineering',
     color: 'green',
-  },
-  'floor-plan': {
-    label: 'Floor Plan',
-    description: '2D architectural floor plans',
-    icon: '🏠',
-    baseMode: 'architecture',
-    color: 'orange',
-  },
-  isometric: {
-    label: 'Isometric',
-    description: 'Technical isometric sketches',
-    icon: '📐',
-    baseMode: 'engineering',
-    color: 'cyan',
   },
 };
 
