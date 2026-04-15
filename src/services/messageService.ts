@@ -219,11 +219,10 @@ export function useParametricChatMutation({
       // Start streaming request
       let response = await doFetch(await getAccessToken());
 
-      // On 401, force-clear the session and retry once with a fresh token
+      // On 401, refresh the token (keeps same user, avoids RLS breakage) and retry once
       if (response.status === 401) {
-        await supabase.auth.signOut({ scope: 'local' });
-        const { data: anonData } = await supabase.auth.signInAnonymously();
-        const freshToken = anonData.session?.access_token;
+        const { data: retryRefresh } = await supabase.auth.refreshSession();
+        const freshToken = retryRefresh.session?.access_token;
         if (freshToken) response = await doFetch(freshToken);
       }
 

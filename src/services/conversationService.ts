@@ -140,9 +140,8 @@ export async function generateConversationTitle(
 
   let response = await doFetch(session.access_token);
   if (response.status === 401) {
-    await supabase.auth.signOut({ scope: 'local' });
-    const { data: anonData } = await supabase.auth.signInAnonymously();
-    const freshToken = anonData.session?.access_token;
+    const { data: retryRefresh } = await supabase.auth.refreshSession();
+    const freshToken = retryRefresh.session?.access_token;
     if (freshToken) response = await doFetch(freshToken);
   }
 

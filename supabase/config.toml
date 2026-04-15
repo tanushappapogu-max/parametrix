@@ -35,12 +35,12 @@ secret = "env(GOOGLE_SECRET)"
 
 [functions.chat]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 
 [functions.title-generator]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 
 [functions.prompt-generator]
 enabled = true
-verify_jwt = true
+verify_jwt = false
