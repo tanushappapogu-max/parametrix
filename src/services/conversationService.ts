@@ -115,21 +115,8 @@ export async function generateConversationTitle(
   conversationId: string,
   content: Content,
 ): Promise<string> {
-  let {
-    data: { session },
-  } = await supabase.auth.getSession();
-  if (session?.access_token) {
-    try {
-      const payload = JSON.parse(atob(session.access_token.split('.')[1]));
-      if (Date.now() >= payload.exp * 1000 - 30_000) session = null;
-    } catch {
-      session = null;
-    }
-  }
-  if (!session?.access_token) {
-    const { data: refreshData } = await supabase.auth.refreshSession();
-    session = refreshData.session;
-  }
+  const { data: refreshData } = await supabase.auth.refreshSession();
+  let session = refreshData.session;
   if (!session?.access_token) {
     await supabase.auth.signOut({ scope: 'local' });
     const { data: anonData } = await supabase.auth.signInAnonymously();
@@ -139,21 +126,25 @@ export async function generateConversationTitle(
     throw new Error('Unable to obtain auth session');
   }
 
-  const response = await fetch(
-    `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/title-generator`,
-    {
+  const titleBody = JSON.stringify({ content, conversationId });
+  const doFetch = (token: string) =>
+    fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/title-generator`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${session.access_token}`,
+        Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({
-        content,
-        conversationId,
-      }),
-    },
-  );
+      body: titleBody,
+    });
+
+  let response = await doFetch(session.access_token);
+  if (response.status === 401) {
+    await supabase.auth.signOut({ scope: 'local' });
+    const { data: anonData } = await supabase.auth.signInAnonymously();
+    const freshToken = anonData.session?.access_token;
+    if (freshToken) response = await doFetch(freshToken);
+  }
 
   if (!response.ok) {
     throw new Error(`Failed to generate title: ${response.statusText}`);

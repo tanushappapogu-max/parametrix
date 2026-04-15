@@ -8,31 +8,26 @@ import {
   Parameter,
 } from '@shared/types';
 
-/** Returns a valid access token, refreshing or re-signing-in anonymously if needed. */
+/**
+ * Returns a server-validated access token.
+ * Always calls refreshSession() so the token is never served from a stale
+ * localStorage cache — getSession() trusts local storage and can return a
+ * token signed with an old JWT secret after a Supabase restart.
+ * Falls back to anonymous sign-in if the refresh token is also invalid.
+ */
 async function getAccessToken(): Promise<string> {
-  let {
-    data: { session },
-  } = await supabase.auth.getSession();
-
-  // Check JWT expiry client-side (catches stale tokens without a network round-trip)
-  if (session?.access_token) {
-    try {
-      const payload = JSON.parse(atob(session.access_token.split('.')[1]));
-      if (Date.now() >= payload.exp * 1000 - 30_000) session = null; // expired or expiring soon
-    } catch {
-      session = null; // malformed token
-    }
-  }
+  // refreshSession() hits the server — it validates the refresh token and
+  // returns a fresh access token signed with the current JWT secret.
+  const { data: refreshData } = await supabase.auth.refreshSession();
+  let session = refreshData.session;
 
   if (!session?.access_token) {
-    const { data: refreshData } = await supabase.auth.refreshSession();
-    session = refreshData.session;
-  }
-  if (!session?.access_token) {
+    // Refresh token invalid (e.g. DB wiped or secret changed) — start fresh.
     await supabase.auth.signOut({ scope: 'local' });
     const { data: anonData } = await supabase.auth.signInAnonymously();
     session = anonData.session;
   }
+
   if (!session?.access_token) throw new Error('Unable to obtain auth session');
   return session.access_token;
 }
@@ -200,27 +195,37 @@ export function useParametricChatMutation({
       const newMessageId = crypto.randomUUID();
       let initialized = false;
 
-      // Start streaming request
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat`,
-        {
+      const body = JSON.stringify({
+        conversationId,
+        messageId,
+        model,
+        newMessageId,
+        thinking,
+        mode,
+        agentMode,
+      });
+
+      const doFetch = async (token: string) =>
+        fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
-            Authorization: `Bearer ${await getAccessToken()}`,
+            Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({
-            conversationId,
-            messageId,
-            model,
-            newMessageId,
-            thinking,
-            mode,
-            agentMode,
-          }),
-        },
-      );
+          body,
+        });
+
+      // Start streaming request
+      let response = await doFetch(await getAccessToken());
+
+      // On 401, force-clear the session and retry once with a fresh token
+      if (response.status === 401) {
+        await supabase.auth.signOut({ scope: 'local' });
+        const { data: anonData } = await supabase.auth.signInAnonymously();
+        const freshToken = anonData.session?.access_token;
+        if (freshToken) response = await doFetch(freshToken);
+      }
 
       if (!response.ok) {
         throw new Error(
