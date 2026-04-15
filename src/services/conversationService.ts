@@ -118,11 +118,20 @@ export async function generateConversationTitle(
   let {
     data: { session },
   } = await supabase.auth.getSession();
+  if (session?.access_token) {
+    try {
+      const payload = JSON.parse(atob(session.access_token.split('.')[1]));
+      if (Date.now() >= payload.exp * 1000 - 30_000) session = null;
+    } catch {
+      session = null;
+    }
+  }
   if (!session?.access_token) {
     const { data: refreshData } = await supabase.auth.refreshSession();
     session = refreshData.session;
   }
   if (!session?.access_token) {
+    await supabase.auth.signOut({ scope: 'local' });
     const { data: anonData } = await supabase.auth.signInAnonymously();
     session = anonData.session;
   }

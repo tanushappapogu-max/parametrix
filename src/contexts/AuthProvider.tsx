@@ -61,8 +61,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const refreshResult = await supabase.auth.refreshSession();
         session = refreshResult.data?.session ?? null;
 
-        // If no existing session, sign in anonymously
+        // If refresh failed, clear any stale local session then sign in anonymously
         if (!session) {
+          await supabase.auth.signOut({ scope: 'local' });
           const anonResult = await supabase.auth.signInAnonymously();
           if (anonResult.error) {
             console.error('[Auth] Anonymous sign-in failed:', anonResult.error);
@@ -193,4 +194,3 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     </AuthContext.Provider>
   );
 }
-
