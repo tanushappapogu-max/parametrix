@@ -20,6 +20,8 @@ file_size_limit = "50MiB"
 allowed_mime_types = ["image/png", "image/jpeg", "image/jpg", "image/webp", "model/stl", "application/sla", "application/octet-stream"]
 
 [auth]
+# Static secret keeps sessions valid across `supabase stop/start` restarts
+jwt_secret = "super-secret-jwt-token-with-at-least-32-characters-long"
 enable_anonymous_sign_ins = true
 enable_manual_linking = true
 

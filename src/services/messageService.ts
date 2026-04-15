@@ -7,6 +7,23 @@ import {
   Model,
   Parameter,
 } from '@shared/types';
+
+/** Returns a valid access token, refreshing or re-signing-in anonymously if needed. */
+async function getAccessToken(): Promise<string> {
+  let {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.access_token) {
+    const { data: refreshData } = await supabase.auth.refreshSession();
+    session = refreshData.session;
+  }
+  if (!session?.access_token) {
+    const { data: anonData } = await supabase.auth.signInAnonymously();
+    session = anonData.session;
+  }
+  if (!session?.access_token) throw new Error('Unable to obtain auth session');
+  return session.access_token;
+}
 import { HistoryConversation } from '@/types/misc';
 import {
   QueryClient,
@@ -179,9 +196,7 @@ export function useParametricChatMutation({
           headers: {
             'Content-Type': 'application/json',
             apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
-            Authorization: `Bearer ${
-              (await supabase.auth.getSession()).data.session?.access_token
-            }`,
+            Authorization: `Bearer ${await getAccessToken()}`,
           },
           body: JSON.stringify({
             conversationId,

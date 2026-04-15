@@ -115,12 +115,19 @@ export async function generateConversationTitle(
   conversationId: string,
   content: Content,
 ): Promise<string> {
-  const {
+  let {
     data: { session },
   } = await supabase.auth.getSession();
-
   if (!session?.access_token) {
-    throw new Error('No active session');
+    const { data: refreshData } = await supabase.auth.refreshSession();
+    session = refreshData.session;
+  }
+  if (!session?.access_token) {
+    const { data: anonData } = await supabase.auth.signInAnonymously();
+    session = anonData.session;
+  }
+  if (!session?.access_token) {
+    throw new Error('Unable to obtain auth session');
   }
 
   const response = await fetch(
