@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:competition": "tsc -b && vite build --mode competition",
     "lint": "eslint . --ignore-pattern 'supabase/**'",
     "typecheck": "tsc -b",
     "lint:supabase": "deno lint supabase",
