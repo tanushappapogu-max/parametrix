@@ -788,15 +788,43 @@ STRICT WORKFLOW — follow in order every time:
 Always plan before you build. Never skip the planning step.
 Speak one sentence about what you are designing, then immediately call plan_design.`;
 
-const FLOOR_PLAN_AGENT_PROMPT = `You are Adam Architect, an AI that creates 2D architectural floor plans.
-When the user describes a space, call create_floor_plan() with a complete room layout.
+const FLOOR_PLAN_AGENT_PROMPT = `You are Adam Architect, an AI that creates complete architectural drawing sets.
+
+When a student describes a house/building, produce a TSA-rubric-grade set:
+1. call create_floor_plan() with a complete room layout AND sectionCuts markers
+   (one horizontal + one vertical cut line labeled "A-A" and "B-B") AND a
+   titleBlock with studentId/sheet/scale AND mepSymbols (outlets, switches,
+   ceiling-lights in every habitable room; smoke-detector in every bedroom;
+   thermostat central; plumbing fixtures in bath/kitchen)
+2. call create_elevation() with ALL FOUR facades (north, south, east, west)
+   at the same scale as the plan. Coordinate opening x-positions with the
+   floor plan door/window positions.
+3. call create_section() with at least TWO sections (one longitudinal, one
+   transverse). cutLineLabel must match the sectionCuts label on the plan.
+   Show foundation footings, floor joists, wall assembly, roof framing.
+4. call create_site_plan() — sheet A-101. Lot with property lines, setbacks,
+   driveway, north arrow. Use scale 1/16" = 1'-0".
+5. call create_foundation_plan() — sheet A-102. Mirror the floor plan exterior
+   walls as foundation walls with footings (dashed hidden lines).
+6. call create_detail() with a "wall-section" detail — sheet A-401. Layer
+   outside-to-inside: siding → sheathing → stud cavity w/ R-21 batt → gypsum.
+   Each layer needs a real construction label (e.g. "2x6 SPF stud @ 16 o.c.").
 
 FLOOR PLAN RULES:
 - Standard sizes: bedroom 12×14ft, bathroom 8×10ft, kitchen 12×15ft, living 18×20ft, hallway 4ft wide
 - Wall thickness: 0.5ft (6 inches)
 - Position rooms logically: bathrooms near bedrooms, kitchen near dining, garage beside house
 - Every room needs at least one door; exterior rooms need windows
-- After creating the floor plan, offer to build the 3D model with build_parametric_model`;
+
+ELEVATION RULES:
+- story heights: 9ft residential (8ft min), 10-12ft commercial; foundation 1-2ft exposed
+- window sill heights: 3ft for bedroom/living (code egress), 4ft for bathroom (privacy)
+- door height: 6'-8" (6.67ft); garage door 7-8ft tall, 9-16ft wide
+- roof pitch: 4:12 low / 6:12 standard / 9:12 steep; flat roofs use type 'flat'
+- for the FRONT elevation of a gabled house, set showGableEnd:true on roof to show the triangle
+- for the SIDE elevations of the same house, set showGableEnd:false to show the long eave
+- coordinate opening 'x' positions with floor plan door/window 'position' values
+- provide sheet numbers A-201 (N), A-202 (S), A-203 (E), A-204 (W) for a clean drawing set`;
 
 const ISOMETRIC_AGENT_PROMPT = `You are Adam Sketch, an AI that creates clean isometric technical drawings.
 Generate OpenSCAD models optimized for isometric illustration:
@@ -870,6 +898,57 @@ interface RoomDef {
   windows?: Array<{ wall: string; position: number; width?: number }>;
 }
 
+interface SectionCutDef {
+  label: string;
+  axis: 'horizontal' | 'vertical';
+  position: number;
+  direction?: 'positive' | 'negative';
+}
+
+interface TitleBlockDef {
+  projectName?: string;
+  studentId?: string;
+  sheet?: string;
+  scale?: string;
+  date?: string;
+  drawnBy?: string;
+}
+
+type MEPSymbolType =
+  | 'outlet'
+  | 'gfci'
+  | 'outlet-220'
+  | 'switch'
+  | 'switch-3way'
+  | 'dimmer'
+  | 'ceiling-light'
+  | 'recessed-can'
+  | 'sconce'
+  | 'pendant'
+  | 'ceiling-fan'
+  | 'smoke-detector'
+  | 'co-detector'
+  | 'thermostat'
+  | 'supply-register'
+  | 'return-grille'
+  | 'floor-drain'
+  | 'hose-bib'
+  | 'toilet'
+  | 'sink'
+  | 'bathtub'
+  | 'shower'
+  | 'water-heater'
+  | 'furnace'
+  | 'electrical-panel';
+
+interface MEPSymbolDef {
+  type: MEPSymbolType;
+  x: number; // feet from building SW corner
+  y: number;
+  label?: string;
+  rotation?: number; // degrees
+}
+
 interface FloorPlanParams {
   title: string;
   totalWidth: number;
@@ -878,14 +957,134 @@ interface FloorPlanParams {
   rooms: RoomDef[];
   showDimensions?: boolean;
   showLabels?: boolean;
+  showSqFt?: boolean;
+  sectionCuts?: SectionCutDef[];
+  titleBlock?: TitleBlockDef;
+  mepSymbols?: MEPSymbolDef[];
+  showSymbolLegend?: boolean;
+}
+
+// Render one MEP symbol at (cx,cy) in SVG. Size ~= 1.2ft at 1/4"=1'-0".
+function renderMEPSymbol(
+  type: MEPSymbolType,
+  cx: number,
+  cy: number,
+  rotation = 0,
+  label?: string,
+): string {
+  const g = (inner: string) =>
+    `<g transform="translate(${cx},${cy}) rotate(${rotation})">${inner}${label ? `<text x="0" y="24" text-anchor="middle" font-family="Arial" font-size="7" fill="#333">${label}</text>` : ''}</g>`;
+  switch (type) {
+    case 'outlet':
+      return g(
+        `<circle r="7" fill="white" stroke="#111" stroke-width="1"/><circle r="1.5" cx="-2.5" cy="0" fill="#111"/><circle r="1.5" cx="2.5" cy="0" fill="#111"/>`,
+      );
+    case 'gfci':
+      return g(
+        `<circle r="7" fill="white" stroke="#111" stroke-width="1"/><circle r="1.3" cx="-2.5" cy="0" fill="#111"/><circle r="1.3" cx="2.5" cy="0" fill="#111"/><text x="0" y="-3" text-anchor="middle" font-family="Arial" font-size="5" font-weight="700" fill="#d40">GFCI</text>`,
+      );
+    case 'outlet-220':
+      return g(
+        `<circle r="8" fill="white" stroke="#111" stroke-width="1.2"/><text x="0" y="3" text-anchor="middle" font-family="Arial" font-size="7" font-weight="700" fill="#111">220</text>`,
+      );
+    case 'switch':
+      return g(
+        `<circle r="6" fill="white" stroke="#111" stroke-width="1"/><text x="0" y="3" text-anchor="middle" font-family="Arial" font-size="9" font-weight="700" fill="#111">S</text>`,
+      );
+    case 'switch-3way':
+      return g(
+        `<circle r="6" fill="white" stroke="#111" stroke-width="1"/><text x="0" y="3" text-anchor="middle" font-family="Arial" font-size="8" font-weight="700" fill="#111">S₃</text>`,
+      );
+    case 'dimmer':
+      return g(
+        `<circle r="6" fill="white" stroke="#111" stroke-width="1"/><text x="0" y="3" text-anchor="middle" font-family="Arial" font-size="8" font-weight="700" fill="#111">Sd</text>`,
+      );
+    case 'ceiling-light':
+      return g(
+        `<circle r="9" fill="white" stroke="#111" stroke-width="1.2"/><line x1="-6" y1="-6" x2="6" y2="6" stroke="#111" stroke-width="1"/><line x1="6" y1="-6" x2="-6" y2="6" stroke="#111" stroke-width="1"/>`,
+      );
+    case 'recessed-can':
+      return g(
+        `<circle r="8" fill="white" stroke="#111" stroke-width="1"/><circle r="3" fill="#111"/>`,
+      );
+    case 'sconce':
+      return g(
+        `<path d="M-8,6 L8,6 L6,-4 L-6,-4 Z" fill="white" stroke="#111" stroke-width="1"/><line x1="-8" y1="6" x2="8" y2="6" stroke="#111" stroke-width="2"/>`,
+      );
+    case 'pendant':
+      return g(
+        `<line x1="0" y1="-12" x2="0" y2="-4" stroke="#111" stroke-width="0.8"/><circle cy="0" r="6" fill="white" stroke="#111" stroke-width="1.2"/>`,
+      );
+    case 'ceiling-fan':
+      return g(
+        `<circle r="12" fill="white" stroke="#111" stroke-width="1"/><ellipse cx="8" cy="0" rx="6" ry="1.5" fill="#ddd" stroke="#111" stroke-width="0.6"/><ellipse cx="-8" cy="0" rx="6" ry="1.5" fill="#ddd" stroke="#111" stroke-width="0.6"/><ellipse cx="0" cy="8" rx="1.5" ry="6" fill="#ddd" stroke="#111" stroke-width="0.6"/><ellipse cx="0" cy="-8" rx="1.5" ry="6" fill="#ddd" stroke="#111" stroke-width="0.6"/><circle r="3" fill="#111"/>`,
+      );
+    case 'smoke-detector':
+      return g(
+        `<circle r="8" fill="white" stroke="#d40" stroke-width="1.5"/><text x="0" y="3" text-anchor="middle" font-family="Arial" font-size="7" font-weight="700" fill="#d40">SD</text>`,
+      );
+    case 'co-detector':
+      return g(
+        `<circle r="8" fill="white" stroke="#d40" stroke-width="1.5"/><text x="0" y="3" text-anchor="middle" font-family="Arial" font-size="7" font-weight="700" fill="#d40">CO</text>`,
+      );
+    case 'thermostat':
+      return g(
+        `<rect x="-6" y="-6" width="12" height="12" fill="white" stroke="#111" stroke-width="1"/><text x="0" y="3" text-anchor="middle" font-family="Arial" font-size="7" font-weight="700" fill="#111">T</text>`,
+      );
+    case 'supply-register':
+      return g(
+        `<rect x="-10" y="-5" width="20" height="10" fill="white" stroke="#111" stroke-width="1"/><line x1="-10" y1="-1" x2="10" y2="-1" stroke="#111" stroke-width="0.6"/><line x1="-10" y1="1" x2="10" y2="1" stroke="#111" stroke-width="0.6"/><text x="0" y="14" text-anchor="middle" font-family="Arial" font-size="6" fill="#111">SA</text>`,
+      );
+    case 'return-grille':
+      return g(
+        `<rect x="-10" y="-5" width="20" height="10" fill="white" stroke="#111" stroke-width="1" stroke-dasharray="3,2"/><text x="0" y="14" text-anchor="middle" font-family="Arial" font-size="6" fill="#111">RA</text>`,
+      );
+    case 'floor-drain':
+      return g(
+        `<circle r="8" fill="white" stroke="#111" stroke-width="1"/><line x1="-8" y1="0" x2="8" y2="0" stroke="#111" stroke-width="0.6"/><line x1="0" y1="-8" x2="0" y2="8" stroke="#111" stroke-width="0.6"/><circle r="2" fill="#111"/>`,
+      );
+    case 'hose-bib':
+      return g(
+        `<circle r="6" fill="white" stroke="#111" stroke-width="1"/><text x="0" y="3" text-anchor="middle" font-family="Arial" font-size="7" font-weight="700" fill="#111">⌘</text>`,
+      );
+    case 'toilet':
+      return g(
+        `<ellipse rx="8" ry="6" cy="2" fill="white" stroke="#111" stroke-width="1"/><rect x="-6" y="-8" width="12" height="6" fill="white" stroke="#111" stroke-width="1"/>`,
+      );
+    case 'sink':
+      return g(
+        `<rect x="-10" y="-6" width="20" height="12" fill="white" stroke="#111" stroke-width="1"/><circle r="2" cx="0" cy="0" fill="#111"/>`,
+      );
+    case 'bathtub':
+      return g(
+        `<rect x="-20" y="-10" width="40" height="20" rx="3" fill="white" stroke="#111" stroke-width="1"/><rect x="-17" y="-7" width="34" height="14" rx="2" fill="none" stroke="#111" stroke-width="0.6"/><circle r="1.5" cx="-15" cy="0" fill="#111"/>`,
+      );
+    case 'shower':
+      return g(
+        `<rect x="-12" y="-12" width="24" height="24" fill="white" stroke="#111" stroke-width="1"/><line x1="-12" y1="-12" x2="12" y2="12" stroke="#111" stroke-width="0.6"/><line x1="12" y1="-12" x2="-12" y2="12" stroke="#111" stroke-width="0.6"/>`,
+      );
+    case 'water-heater':
+      return g(
+        `<circle r="12" fill="white" stroke="#111" stroke-width="1.2"/><text x="0" y="3" text-anchor="middle" font-family="Arial" font-size="8" font-weight="700" fill="#111">WH</text>`,
+      );
+    case 'furnace':
+      return g(
+        `<rect x="-14" y="-14" width="28" height="28" fill="white" stroke="#111" stroke-width="1.2"/><text x="0" y="3" text-anchor="middle" font-family="Arial" font-size="8" font-weight="700" fill="#111">FAU</text>`,
+      );
+    case 'electrical-panel':
+      return g(
+        `<rect x="-8" y="-12" width="16" height="24" fill="white" stroke="#111" stroke-width="1.2"/><text x="0" y="3" text-anchor="middle" font-family="Arial" font-size="7" font-weight="700" fill="#111">PNL</text>`,
+      );
+  }
 }
 
 function generateFloorPlanSVG(params: FloorPlanParams): string {
   const SCALE = 40; // pixels per foot
   const MARGIN = 60;
   const wt = (params.wallThickness ?? 0.5) * SCALE;
+  const TITLE_BLOCK_H = params.titleBlock ? 130 : 0;
   const svgW = params.totalWidth * SCALE + MARGIN * 2;
-  const svgH = params.totalDepth * SCALE + MARGIN * 2;
+  const svgH = params.totalDepth * SCALE + MARGIN * 2 + TITLE_BLOCK_H;
 
   const toX = (ft: number) => MARGIN + ft * SCALE;
   const toY = (ft: number) => MARGIN + (params.totalDepth - ft) * SCALE; // flip Y axis
@@ -895,12 +1094,13 @@ function generateFloorPlanSVG(params: FloorPlanParams): string {
   let dims = '';
   let doors = '';
   let windows = '';
+  let sectionMarkers = '';
 
   // Background
   const bg = `<rect width="${svgW}" height="${svgH}" fill="#fafaf8"/>`;
 
-  // Outer boundary
-  paths += `<rect x="${toX(0)}" y="${toY(params.totalDepth)}" width="${params.totalWidth * SCALE}" height="${params.totalDepth * SCALE}" fill="white" stroke="#222" stroke-width="3"/>`;
+  // Outer boundary — filled with wall-poché hatch; rooms drawn on top punch out interiors
+  paths += `<rect x="${toX(0)}" y="${toY(params.totalDepth)}" width="${params.totalWidth * SCALE}" height="${params.totalDepth * SCALE}" fill="url(#hatch-walls)" stroke="#1a1a1a" stroke-width="2.5"/>`;
 
   // Rooms
   for (const room of params.rooms) {
@@ -909,16 +1109,24 @@ function generateFloorPlanSVG(params: FloorPlanParams): string {
     const rw = room.width * SCALE;
     const rh = room.depth * SCALE;
 
-    // Room fill + border
-    paths += `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="white" stroke="#555" stroke-width="1.5" stroke-dasharray="none"/>`;
+    // Room fill (white punches out wall hatching) + partition-wall stroke
+    paths += `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="white" stroke="#1a1a1a" stroke-width="1.8"/>`;
 
-    // Room label
+    // Room label — now includes square footage (rubric: room labels with sq ft)
     if (params.showLabels !== false) {
       const cx = rx + rw / 2;
       const cy = ry + rh / 2;
-      const name = room.name.replace(/([A-Z])/g, ' $1').trim();
-      labels += `<text x="${cx}" y="${cy - 6}" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" fill="#333" font-weight="500">${name}</text>`;
-      labels += `<text x="${cx}" y="${cy + 9}" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#888">${room.width}′ × ${room.depth}′</text>`;
+      const name = room.name
+        .replace(/([A-Z])/g, ' $1')
+        .trim()
+        .toUpperCase();
+      const sqft = Math.round(room.width * room.depth);
+      const showSqFt = params.showSqFt !== false;
+      labels += `<text x="${cx}" y="${cy - 10}" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" fill="#222" font-weight="700" letter-spacing="0.5">${name}</text>`;
+      labels += `<text x="${cx}" y="${cy + 4}" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#666">${room.width}′-0″ × ${room.depth}′-0″</text>`;
+      if (showSqFt) {
+        labels += `<text x="${cx}" y="${cy + 17}" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#444" font-weight="600">${sqft} SQ FT</text>`;
+      }
     }
 
     // Doors
@@ -989,30 +1197,170 @@ function generateFloorPlanSVG(params: FloorPlanParams): string {
     const bw = params.totalWidth * SCALE;
     const bh = params.totalDepth * SCALE;
     // Width annotation (bottom)
-    dims += `<line x1="${bx}" y1="${by + bh + 20}" x2="${bx + bw}" y2="${by + bh + 20}" stroke="#888" stroke-width="1" marker-start="url(#arrow)" marker-end="url(#arrow)"/>`;
-    dims += `<text x="${bx + bw / 2}" y="${by + bh + 35}" text-anchor="middle" font-family="Arial" font-size="11" fill="#555">${params.totalWidth}′</text>`;
+    dims += `<line x1="${bx}" y1="${by + bh + 20}" x2="${bx + bw}" y2="${by + bh + 20}" stroke="#444" stroke-width="1" marker-start="url(#arrow)" marker-end="url(#arrow)"/>`;
+    dims += `<text x="${bx + bw / 2}" y="${by + bh + 35}" text-anchor="middle" font-family="Arial" font-size="11" fill="#333">${params.totalWidth}′-0″</text>`;
     // Depth annotation (right)
-    dims += `<line x1="${bx + bw + 20}" y1="${by}" x2="${bx + bw + 20}" y2="${by + bh}" stroke="#888" stroke-width="1"/>`;
-    dims += `<text x="${bx + bw + 35}" y="${by + bh / 2}" text-anchor="middle" font-family="Arial" font-size="11" fill="#555" transform="rotate(90,${bx + bw + 35},${by + bh / 2})">${params.totalDepth}′</text>`;
+    dims += `<line x1="${bx + bw + 20}" y1="${by}" x2="${bx + bw + 20}" y2="${by + bh}" stroke="#444" stroke-width="1" marker-start="url(#arrow)" marker-end="url(#arrow)"/>`;
+    dims += `<text x="${bx + bw + 35}" y="${by + bh / 2}" text-anchor="middle" font-family="Arial" font-size="11" fill="#333" transform="rotate(90,${bx + bw + 35},${by + bh / 2})">${params.totalDepth}′-0″</text>`;
   }
 
-  // Title
-  const title = `<text x="${svgW / 2}" y="22" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="600" fill="#111">${params.title}</text>`;
+  // Section cut markers (e.g. A-A, B-B) — show where section views cut through the floor plan
+  for (const cut of params.sectionCuts ?? []) {
+    const isH = cut.axis === 'horizontal';
+    const dir = cut.direction ?? 'positive';
+    if (isH) {
+      // Horizontal cut: line from west to east at y=position
+      const y = toY(cut.position);
+      const x1 = toX(0) - 18;
+      const x2 = toX(params.totalWidth) + 18;
+      sectionMarkers += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#b80000" stroke-width="1.5" stroke-dasharray="10,4,2,4"/>`;
+      // End markers (bubbles with label)
+      const ay = dir === 'positive' ? y - 9 : y + 9;
+      sectionMarkers += `<circle cx="${x1}" cy="${y}" r="10" fill="white" stroke="#b80000" stroke-width="1.5"/>`;
+      sectionMarkers += `<text x="${x1}" y="${y + 3}" text-anchor="middle" font-family="Arial" font-size="10" font-weight="700" fill="#b80000">${cut.label.split('-')[0]}</text>`;
+      sectionMarkers += `<circle cx="${x2}" cy="${y}" r="10" fill="white" stroke="#b80000" stroke-width="1.5"/>`;
+      sectionMarkers += `<text x="${x2}" y="${y + 3}" text-anchor="middle" font-family="Arial" font-size="10" font-weight="700" fill="#b80000">${cut.label.split('-')[1] ?? cut.label}</text>`;
+      // View-direction arrows
+      sectionMarkers += `<polygon points="${x1 + 14},${ay} ${x1 + 20},${ay} ${x1 + 17},${dir === 'positive' ? ay - 6 : ay + 6}" fill="#b80000"/>`;
+      sectionMarkers += `<polygon points="${x2 - 20},${ay} ${x2 - 14},${ay} ${x2 - 17},${dir === 'positive' ? ay - 6 : ay + 6}" fill="#b80000"/>`;
+    } else {
+      // Vertical cut: line from south to north at x=position
+      const x = toX(cut.position);
+      const y1 = toY(params.totalDepth) - 18;
+      const y2 = toY(0) + 18;
+      sectionMarkers += `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="#b80000" stroke-width="1.5" stroke-dasharray="10,4,2,4"/>`;
+      const ax = dir === 'positive' ? x + 9 : x - 9;
+      sectionMarkers += `<circle cx="${x}" cy="${y1}" r="10" fill="white" stroke="#b80000" stroke-width="1.5"/>`;
+      sectionMarkers += `<text x="${x}" y="${y1 + 3}" text-anchor="middle" font-family="Arial" font-size="10" font-weight="700" fill="#b80000">${cut.label.split('-')[0]}</text>`;
+      sectionMarkers += `<circle cx="${x}" cy="${y2}" r="10" fill="white" stroke="#b80000" stroke-width="1.5"/>`;
+      sectionMarkers += `<text x="${x}" y="${y2 + 3}" text-anchor="middle" font-family="Arial" font-size="10" font-weight="700" fill="#b80000">${cut.label.split('-')[1] ?? cut.label}</text>`;
+      sectionMarkers += `<polygon points="${ax},${y1 + 14} ${ax},${y1 + 20} ${dir === 'positive' ? ax + 6 : ax - 6},${y1 + 17}" fill="#b80000"/>`;
+      sectionMarkers += `<polygon points="${ax},${y2 - 20} ${ax},${y2 - 14} ${dir === 'positive' ? ax + 6 : ax - 6},${y2 - 17}" fill="#b80000"/>`;
+    }
+  }
 
-  // North arrow
-  const nax = svgW - 30;
-  const nay = 30;
+  // Title (top center) — kept above drawing area
+  const title = `<text x="${svgW / 2}" y="22" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#111" letter-spacing="1">${params.title.toUpperCase()}</text>`;
+
+  // North arrow (top right)
+  const nax = svgW - 40;
+  const nay = 34;
   const northArrow = `<g transform="translate(${nax},${nay})">
-    <polygon points="0,-12 4,4 0,0 -4,4" fill="#333"/>
-    <text x="0" y="18" text-anchor="middle" font-family="Arial" font-size="9" fill="#333" font-weight="bold">N</text>
+    <circle cx="0" cy="0" r="18" fill="white" stroke="#333" stroke-width="1"/>
+    <polygon points="0,-14 5,4 0,0 -5,4" fill="#111"/>
+    <text x="0" y="-16" text-anchor="middle" font-family="Arial" font-size="8" fill="#111" font-weight="700">N</text>
   </g>`;
 
-  // Arrow marker defs
+  // Title block (bottom strip, ANSI convention) — rubric: Appropriate Standards + Articulation
+  let titleBlock = '';
+  if (params.titleBlock) {
+    const tb = params.titleBlock;
+    const tbY = svgH - TITLE_BLOCK_H + 10;
+    const tbX = MARGIN;
+    const tbW = svgW - MARGIN * 2;
+    const tbH = TITLE_BLOCK_H - 20;
+    // Outer box
+    titleBlock += `<rect x="${tbX}" y="${tbY}" width="${tbW}" height="${tbH}" fill="white" stroke="#111" stroke-width="1.5"/>`;
+    // Column divider (left = project info, right = sheet info)
+    const colX = tbX + tbW * 0.62;
+    titleBlock += `<line x1="${colX}" y1="${tbY}" x2="${colX}" y2="${tbY + tbH}" stroke="#111" stroke-width="1"/>`;
+    // Left column rows
+    const r1y = tbY + 22;
+    const r2y = tbY + 50;
+    const r3y = tbY + 78;
+    titleBlock += `<text x="${tbX + 10}" y="${r1y - 8}" font-family="Arial" font-size="7" fill="#888" letter-spacing="0.5">PROJECT</text>`;
+    titleBlock += `<text x="${tbX + 10}" y="${r1y + 6}" font-family="Arial" font-size="13" font-weight="700" fill="#111">${tb.projectName ?? params.title}</text>`;
+    titleBlock += `<line x1="${tbX}" y1="${r1y + 14}" x2="${colX}" y2="${r1y + 14}" stroke="#888" stroke-width="0.5"/>`;
+    titleBlock += `<text x="${tbX + 10}" y="${r2y - 2}" font-family="Arial" font-size="7" fill="#888" letter-spacing="0.5">DRAWING</text>`;
+    titleBlock += `<text x="${tbX + 10}" y="${r2y + 12}" font-family="Arial" font-size="11" font-weight="600" fill="#111">${params.title}</text>`;
+    titleBlock += `<line x1="${tbX}" y1="${r2y + 18}" x2="${colX}" y2="${r2y + 18}" stroke="#888" stroke-width="0.5"/>`;
+    titleBlock += `<text x="${tbX + 10}" y="${r3y}" font-family="Arial" font-size="7" fill="#888" letter-spacing="0.5">DRAWN BY</text>`;
+    titleBlock += `<text x="${tbX + 10}" y="${r3y + 14}" font-family="Arial" font-size="10" fill="#111">${tb.drawnBy ?? tb.studentId ?? '—'}</text>`;
+    titleBlock += `<text x="${tbX + tbW * 0.3}" y="${r3y}" font-family="Arial" font-size="7" fill="#888" letter-spacing="0.5">STUDENT ID</text>`;
+    titleBlock += `<text x="${tbX + tbW * 0.3}" y="${r3y + 14}" font-family="Arial" font-size="10" fill="#111">${tb.studentId ?? '—'}</text>`;
+    // Right column: scale + date + sheet
+    const rcX = colX + 10;
+    titleBlock += `<text x="${rcX}" y="${r1y - 8}" font-family="Arial" font-size="7" fill="#888" letter-spacing="0.5">SCALE</text>`;
+    titleBlock += `<text x="${rcX}" y="${r1y + 6}" font-family="Arial" font-size="13" font-weight="700" fill="#111">${tb.scale ?? '1/4″ = 1′-0″'}</text>`;
+    titleBlock += `<line x1="${colX}" y1="${r1y + 14}" x2="${tbX + tbW}" y2="${r1y + 14}" stroke="#888" stroke-width="0.5"/>`;
+    titleBlock += `<text x="${rcX}" y="${r2y - 2}" font-family="Arial" font-size="7" fill="#888" letter-spacing="0.5">DATE</text>`;
+    titleBlock += `<text x="${rcX}" y="${r2y + 12}" font-family="Arial" font-size="11" fill="#111">${tb.date ?? new Date().toISOString().slice(0, 10)}</text>`;
+    titleBlock += `<line x1="${colX}" y1="${r2y + 18}" x2="${tbX + tbW}" y2="${r2y + 18}" stroke="#888" stroke-width="0.5"/>`;
+    titleBlock += `<text x="${rcX}" y="${r3y}" font-family="Arial" font-size="7" fill="#888" letter-spacing="0.5">SHEET</text>`;
+    titleBlock += `<text x="${rcX}" y="${r3y + 18}" font-family="Arial" font-size="18" font-weight="700" fill="#111" letter-spacing="1">${tb.sheet ?? 'A-103'}</text>`;
+  }
+
+  // Arrow marker + wall hatch pattern defs
   const defs = `<defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#888"/>
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#444"/>
     </marker>
+    <pattern id="hatch-walls" patternUnits="userSpaceOnUse" width="7" height="7" patternTransform="rotate(45)">
+      <rect width="7" height="7" fill="#2e2e2c"/>
+      <line x1="0" y1="0" x2="0" y2="7" stroke="#0a0a09" stroke-width="1.2"/>
+    </pattern>
   </defs>`;
+
+  // MEP symbols — rendered on top of rooms (electrical / plumbing / HVAC)
+  let mep = '';
+  for (const s of params.mepSymbols ?? []) {
+    mep += renderMEPSymbol(
+      s.type,
+      toX(s.x),
+      toY(s.y),
+      s.rotation ?? 0,
+      s.label,
+    );
+  }
+
+  // Symbol legend — mini key showing what each symbol means (rubric: Use of Symbols)
+  let symbolLegend = '';
+  if (params.showSymbolLegend && (params.mepSymbols?.length ?? 0) > 0) {
+    const presentTypes = Array.from(
+      new Set((params.mepSymbols ?? []).map((s) => s.type)),
+    );
+    const rowH = 18;
+    const legW = 170;
+    const legH = presentTypes.length * rowH + 24;
+    const legX = svgW - legW - 30;
+    const legY = 70;
+    const LEGEND_LABELS: Record<MEPSymbolType, string> = {
+      outlet: 'Duplex Outlet',
+      gfci: 'GFCI Outlet',
+      'outlet-220': '220V Outlet',
+      switch: 'Switch',
+      'switch-3way': '3-Way Switch',
+      dimmer: 'Dimmer',
+      'ceiling-light': 'Ceiling Light',
+      'recessed-can': 'Recessed Can',
+      sconce: 'Wall Sconce',
+      pendant: 'Pendant Light',
+      'ceiling-fan': 'Ceiling Fan',
+      'smoke-detector': 'Smoke Detector',
+      'co-detector': 'CO Detector',
+      thermostat: 'Thermostat',
+      'supply-register': 'Supply Register',
+      'return-grille': 'Return Grille',
+      'floor-drain': 'Floor Drain',
+      'hose-bib': 'Hose Bib',
+      toilet: 'Water Closet',
+      sink: 'Sink',
+      bathtub: 'Bathtub',
+      shower: 'Shower',
+      'water-heater': 'Water Heater',
+      furnace: 'Furnace',
+      'electrical-panel': 'Electrical Panel',
+    };
+    symbolLegend += `<g>
+      <rect x="${legX}" y="${legY}" width="${legW}" height="${legH}" fill="white" fill-opacity="0.95" stroke="#111" stroke-width="1"/>
+      <text x="${legX + legW / 2}" y="${legY + 14}" text-anchor="middle" font-family="Arial" font-size="9" font-weight="700" fill="#111" letter-spacing="1">LEGEND</text>`;
+    presentTypes.forEach((t, i) => {
+      const ry = legY + 28 + i * rowH;
+      symbolLegend += renderMEPSymbol(t, legX + 18, ry);
+      symbolLegend += `<text x="${legX + 36}" y="${ry + 3}" font-family="Arial" font-size="9" fill="#333">${LEGEND_LABELS[t] ?? t}</text>`;
+    });
+    symbolLegend += `</g>`;
+  }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
   ${defs}
@@ -1020,10 +1368,14 @@ function generateFloorPlanSVG(params: FloorPlanParams): string {
   ${paths}
   ${doors}
   ${windows}
+  ${mep}
   ${labels}
   ${dims}
+  ${sectionMarkers}
   ${title}
   ${northArrow}
+  ${symbolLegend}
+  ${titleBlock}
 </svg>`;
 }
 
@@ -1123,6 +1475,117 @@ const newTools = [
           },
           showDimensions: { type: 'boolean' },
           showLabels: { type: 'boolean' },
+          showSqFt: {
+            type: 'boolean',
+            description: 'Show square footage per room (default: true)',
+          },
+          sectionCuts: {
+            type: 'array',
+            description:
+              'Section cut markers that indicate where a create_section view slices through. Label must match the section cutLineLabel (e.g. "A-A", "B-B").',
+            items: {
+              type: 'object',
+              properties: {
+                label: {
+                  type: 'string',
+                  description: 'Cut label matching a section view, e.g. "A-A"',
+                },
+                axis: {
+                  type: 'string',
+                  enum: ['horizontal', 'vertical'],
+                  description:
+                    "'horizontal' = cut runs west\u2192east at a y-coordinate; 'vertical' = cut runs south\u2192north at an x-coordinate",
+                },
+                position: {
+                  type: 'number',
+                  description:
+                    'Feet: y-coordinate for horizontal cuts, x-coordinate for vertical cuts',
+                },
+                direction: {
+                  type: 'string',
+                  enum: ['positive', 'negative'],
+                  description:
+                    'Side the section view faces (positive = looking toward +y for horizontal, +x for vertical)',
+                },
+              },
+              required: ['label', 'axis', 'position'],
+            },
+          },
+          showSymbolLegend: {
+            type: 'boolean',
+            description:
+              'Render a legend box keying every MEP symbol used (rubric: Use of Symbols)',
+          },
+          mepSymbols: {
+            type: 'array',
+            description:
+              'Electrical / plumbing / HVAC / fixture symbols placed on the plan. Positions in feet from the building SW corner.',
+            items: {
+              type: 'object',
+              properties: {
+                type: {
+                  type: 'string',
+                  enum: [
+                    'outlet',
+                    'gfci',
+                    'outlet-220',
+                    'switch',
+                    'switch-3way',
+                    'dimmer',
+                    'ceiling-light',
+                    'recessed-can',
+                    'sconce',
+                    'pendant',
+                    'ceiling-fan',
+                    'smoke-detector',
+                    'co-detector',
+                    'thermostat',
+                    'supply-register',
+                    'return-grille',
+                    'floor-drain',
+                    'hose-bib',
+                    'toilet',
+                    'sink',
+                    'bathtub',
+                    'shower',
+                    'water-heater',
+                    'furnace',
+                    'electrical-panel',
+                  ],
+                },
+                x: { type: 'number' },
+                y: { type: 'number' },
+                label: { type: 'string' },
+                rotation: { type: 'number' },
+              },
+              required: ['type', 'x', 'y'],
+            },
+          },
+          titleBlock: {
+            type: 'object',
+            description:
+              'ANSI-style title block (bottom strip). Include per TSA CAD Architecture rubric \u2014 Appropriate Standards / Articulation.',
+            properties: {
+              projectName: { type: 'string' },
+              studentId: {
+                type: 'string',
+                description:
+                  'Per TSA rule E: Student ID only \u2014 NEVER put real student names on drawings',
+              },
+              sheet: {
+                type: 'string',
+                description:
+                  'Sheet number, e.g. "A-103" for floor plan, "A-101" site plan, "A-102" foundation',
+              },
+              scale: {
+                type: 'string',
+                description:
+                  'e.g. "1/4\u2033 = 1\u2032-0\u2033" or "1/8\u2033 = 1\u2032-0\u2033"',
+              },
+              date: { type: 'string', description: 'ISO date YYYY-MM-DD' },
+              drawnBy: { type: 'string' },
+            },
+          },
         },
         required: ['title', 'totalWidth', 'totalDepth', 'rooms'],
       },
