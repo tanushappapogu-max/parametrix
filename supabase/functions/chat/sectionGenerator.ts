@@ -280,8 +280,7 @@ export function generateSectionSVG(params: SectionParams): string {
   const wallBodyTopY = toYAbove(topOfWall + story0Floor);
   const wallBodyBottomY = toYAbove(story0Floor);
   walls += `<rect x="${wallLeft - wt / 2}" y="${wallBodyTopY}" width="${wt}" height="${wallBodyBottomY - wallBodyTopY}" fill="${studCavityFill}" stroke="#111" stroke-width="2"/>`;
-  // Stud marks (vertical)
-  const studSpacingPx = (16 / 12) * PX_PER_FT;
+  // Stud marks (vertical) — spaced at visual 14px increments
   for (let y = wallBodyTopY + 4; y < wallBodyBottomY - 4; y += 14) {
     walls += `<line x1="${wallLeft - wt / 2}" y1="${y}" x2="${wallLeft + wt / 2}" y2="${y}" stroke="#6a4a24" stroke-width="0.4"/>`;
   }
