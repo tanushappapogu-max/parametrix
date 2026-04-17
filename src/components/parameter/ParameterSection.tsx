@@ -28,7 +28,6 @@ import { useCurrentMessage } from '@/contexts/CurrentMessageContext';
 import { downloadSTLFile, downloadOpenSCADFile } from '@/utils/downloadUtils';
 import { useChangeParameters } from '@/services/messageService';
 import { useBlob } from '@/contexts/BlobContext';
-import { useMode } from '@/contexts/ModeContext';
 import { useMaterial } from '@/contexts/MaterialContext';
 import {
   SURFACE_MATERIALS,
@@ -500,8 +499,6 @@ function MaterialsTab() {
 
 export function ParameterSection() {
   const { blob } = useBlob();
-  const { mode } = useMode();
-  const isArch = mode === 'architecture';
   const { detectedZones, isRealView } = useMaterial();
   const changeParameters = useChangeParameters();
   const { currentMessage } = useCurrentMessage();
@@ -511,7 +508,7 @@ export function ParameterSection() {
     'parameters',
   );
 
-  const showMaterialsTab = isArch && isRealView && detectedZones.length > 0;
+  const showMaterialsTab = isRealView && detectedZones.length > 0;
 
   // Debounce timer for compilation
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -656,8 +653,7 @@ export function ParameterSection() {
 
         {/* Footer */}
         <div className="flex flex-col gap-4 border-t border-adam-neutral-700 px-6 py-4">
-          {isArch &&
-            parameters.length > 0 &&
+          {parameters.length > 0 &&
             (() => {
               const sqft = calculateSquareFootage(parameters);
               const stories = calculateStories(parameters);

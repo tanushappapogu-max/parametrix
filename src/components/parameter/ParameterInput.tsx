@@ -8,7 +8,6 @@ import {
 } from '@/utils/parameterUtils';
 import { ParameterSlider } from '@/components/parameter/ParameterSlider';
 import { Label } from '@/components/ui/label';
-import { useMode } from '@/contexts/ModeContext';
 
 export function ParameterInput({
   param,
@@ -17,10 +16,8 @@ export function ParameterInput({
   param: Parameter;
   handleCommit: (param: Parameter, value: Parameter['value']) => void;
 }) {
-  const { mode } = useMode();
-  const isArch = mode === 'architecture';
-  const sliderColor = isArch ? 'purple' as const : 'blue' as const;
-  const unitLabel = isArch ? 'ft' : 'mm';
+  const sliderColor = 'purple' as const;
+  const unitLabel = 'ft';
   const [paramState, setParamState] = useState<Parameter>(param);
 
   useEffect(() => {
@@ -288,4 +285,3 @@ export function ParameterInput({
     }
   }
 }
-

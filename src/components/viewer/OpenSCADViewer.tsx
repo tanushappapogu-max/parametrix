@@ -1,20 +1,10 @@
 import { useOpenSCAD } from '@/hooks/useOpenSCAD';
 import { useCallback, useEffect, useState, useRef, useMemo } from 'react';
-import { ThreeScene, type ViewAngle } from '@/components/viewer/ThreeScene';
+import { ThreeScene } from '@/components/viewer/ThreeScene';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import * as THREE from 'three';
 import { BufferGeometry } from 'three';
-import {
-  Loader2,
-  CircleAlert,
-  Wrench,
-  Box,
-  LayoutGrid,
-  ArrowUp,
-  ArrowRight,
-  Maximize2,
-  PlugZap,
-} from 'lucide-react';
+import { Loader2, CircleAlert, Wrench } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import OpenSCADError from '@/lib/OpenSCADError';
 import { cn } from '@/lib/utils';
@@ -24,9 +14,7 @@ import { Content } from '@shared/types';
 import { useSendContentMutation } from '@/services/messageService';
 import { useBlob } from '@/contexts/BlobContext';
 import { useMeshFiles } from '@/contexts/MeshFilesContext';
-import { useMode } from '@/contexts/ModeContext';
 import { generateTriplanarUVs } from '@/utils/architectureMaterials';
-import { isFusionMode, fusionBridge } from '@/lib/fusionBridge';
 
 // Extract import() filenames from OpenSCAD code
 function extractImportFilenames(code: string): string[] {
@@ -54,7 +42,6 @@ export function OpenSCADViewer() {
   const { conversation } = useConversation();
   const { currentMessage } = useCurrentMessage();
   const { setBlob } = useBlob();
-  const { mode } = useMode();
   const {
     compileScad,
     compileScadAsync,
@@ -73,18 +60,15 @@ export function OpenSCADViewer() {
   const [isCompilingComponents, setIsCompilingComponents] = useState(false);
   const { mutate: sendMessage } = useSendContentMutation({ conversation });
   const writtenFilesRef = useRef<Map<string, Blob>>(new Map());
-  const [viewAngle, setViewAngle] = useState<ViewAngle>('default');
-  const lastSyncedCodeRef = useRef<string | undefined>(undefined);
 
   const scadCode = currentMessage?.content.artifact?.code;
-  const isArchitecture = mode === 'architecture';
   const archLibLoadedRef = useRef(false);
 
   // Parse component names from source code
   const componentNames = useMemo(() => {
-    if (!scadCode || !isArchitecture) return [];
+    if (!scadCode) return [];
     return parseComponentNames(scadCode);
-  }, [scadCode, isArchitecture]);
+  }, [scadCode]);
 
   // Refs for background compilation (to avoid stale closures)
   const compilationGenRef = useRef(0);
@@ -101,9 +85,8 @@ export function OpenSCADViewer() {
 
     const compileWithFiles = async () => {
       try {
-        // In architecture mode, pre-load the parts library if code uses it
+        // Pre-load the architecture parts library if code uses it
         if (
-          isArchitecture &&
           !archLibLoadedRef.current &&
           scadCode.includes('architecture_parts.scad')
         ) {
@@ -155,14 +138,7 @@ export function OpenSCADViewer() {
     };
 
     compileWithFiles();
-  }, [
-    scadCode,
-    compileScad,
-    writeFile,
-    getMeshFile,
-    hasMeshFile,
-    isArchitecture,
-  ]);
+  }, [scadCode, compileScad, writeFile, getMeshFile, hasMeshFile]);
 
   // Process compiled output and start background component compilations
   useEffect(() => {
@@ -179,13 +155,13 @@ export function OpenSCADViewer() {
         geom.boundingBox!.getCenter(center);
         geom.translate(-center.x, -center.y, -center.z);
         geom.computeVertexNormals();
-        if (isArchitecture) generateTriplanarUVs(geom);
+        generateTriplanarUVs(geom);
         setGeometry(geom);
 
         // Background: compile individual components for per-component materials
         const names = componentNamesRef.current;
         const code = scadCodeRef.current;
-        if (isArchitecture && names.length > 0 && code) {
+        if (names.length > 0 && code) {
           setIsCompilingComponents(true);
           const results = new Map<string, BufferGeometry>();
 
@@ -219,7 +195,7 @@ export function OpenSCADViewer() {
       setGeometry(null);
       setComponentGeometries(null);
     }
-  }, [output, setBlob, isArchitecture]);
+  }, [output, setBlob]);
 
   const fixError = useCallback(
     async (error: OpenSCADError) => {
@@ -233,27 +209,6 @@ export function OpenSCADViewer() {
     [sendMessage],
   );
 
-  // Reset view angle when switching to a new message
-  useEffect(() => {
-    setViewAngle('default');
-  }, [currentMessage?.id]);
-
-  // Auto-sync compiled model to Fusion 360 when running inside the add-in
-  useEffect(() => {
-    if (!geometry || !scadCode) return;
-    if (!isFusionMode()) return;
-    if (lastSyncedCodeRef.current === scadCode) return;
-    lastSyncedCodeRef.current = scadCode;
-    fusionBridge.sendOpenSCAD(scadCode);
-  }, [geometry, scadCode]);
-
-  const generateFloorPlan = useCallback(() => {
-    const newContent: Content = {
-      text: 'Analyze this architectural model and generate a 2D floor plan. Use the create_floor_plan tool to produce an SVG floor plan showing room layouts, walls, doors, and dimensions.',
-    };
-    sendMessage(newContent);
-  }, [sendMessage]);
-
   const isLastMessage =
     conversation.current_message_leaf_id === currentMessage?.id;
 
@@ -265,66 +220,7 @@ export function OpenSCADViewer() {
             <ThreeScene
               geometry={geometry}
               componentGeometries={componentGeometries}
-              viewAngle={viewAngle}
             />
-            {/* View toolbar */}
-            <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-adam-neutral-700 bg-adam-neutral-950/90 px-2 py-1.5 shadow-xl backdrop-blur-sm">
-              {(
-                [
-                  { angle: 'isometric' as ViewAngle, icon: Box, label: 'Iso' },
-                  { angle: 'top' as ViewAngle, icon: ArrowUp, label: 'Top' },
-                  {
-                    angle: 'front' as ViewAngle,
-                    icon: Maximize2,
-                    label: 'Front',
-                  },
-                  {
-                    angle: 'side' as ViewAngle,
-                    icon: ArrowRight,
-                    label: 'Side',
-                  },
-                ] as const
-              ).map(({ angle, icon: Icon, label }) => (
-                <button
-                  key={angle}
-                  title={label}
-                  onClick={() =>
-                    setViewAngle(angle === viewAngle ? 'default' : angle)
-                  }
-                  className={cn(
-                    'flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-medium transition-colors',
-                    viewAngle === angle
-                      ? 'bg-adam-neutral-700 text-adam-text-primary'
-                      : 'text-adam-neutral-400 hover:bg-adam-neutral-800 hover:text-adam-neutral-200',
-                  )}
-                >
-                  <Icon className="h-3 w-3" />
-                  {label}
-                </button>
-              ))}
-              {isArchitecture && isLastMessage && (
-                <>
-                  <div className="mx-1 h-4 w-px bg-adam-neutral-700" />
-                  <button
-                    title="Generate Floor Plan"
-                    onClick={generateFloorPlan}
-                    className="flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-medium text-[#C77DFF] transition-colors hover:bg-[#C77DFF]/10"
-                  >
-                    <LayoutGrid className="h-3 w-3" />
-                    Floor Plan
-                  </button>
-                </>
-              )}
-              {isFusionMode() && (
-                <>
-                  <div className="mx-1 h-4 w-px bg-adam-neutral-700" />
-                  <span className="flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-medium text-emerald-400">
-                    <PlugZap className="h-3 w-3" />
-                    Fusion
-                  </span>
-                </>
-              )}
-            </div>
           </div>
         ) : (
           <>
@@ -333,7 +229,6 @@ export function OpenSCADViewer() {
                 <FixWithAIButton
                   error={error}
                   fixError={isLastMessage ? fixError : undefined}
-                  isArchitecture={mode === 'architecture'}
                 />
               </div>
             )}
@@ -342,9 +237,7 @@ export function OpenSCADViewer() {
         {(isCompiling || isCompilingComponents) && (
           <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-adam-neutral-700/30 backdrop-blur-sm">
             <div className="flex flex-col items-center gap-3">
-              <Loader2
-                className={`h-6 w-6 animate-spin ${mode === 'architecture' ? 'text-[#C77DFF]' : 'text-adam-blue'}`}
-              />
+              <Loader2 className="h-6 w-6 animate-spin text-[#C77DFF]" />
               <p className="text-xs font-medium text-adam-text-primary/70">
                 {isCompilingComponents
                   ? 'Loading materials...'
@@ -361,26 +254,19 @@ export function OpenSCADViewer() {
 function FixWithAIButton({
   error,
   fixError,
-  isArchitecture,
 }: {
   error?: OpenSCADError | Error;
   fixError?: (error: OpenSCADError) => void;
-  isArchitecture?: boolean;
 }) {
-  const accentClass = isArchitecture ? 'text-[#C77DFF]' : 'text-adam-blue';
-  const pingClass = isArchitecture ? 'bg-[#C77DFF]/20' : 'bg-adam-blue/20';
-
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 p-6">
       <div className="flex flex-col items-center gap-3">
         <div className="relative">
-          <div
-            className={`absolute inset-0 animate-ping rounded-full ${pingClass}`}
-          />
-          <CircleAlert className={`h-8 w-8 ${accentClass}`} />
+          <div className="absolute inset-0 animate-ping rounded-full bg-[#C77DFF]/20" />
+          <CircleAlert className="h-8 w-8 text-[#C77DFF]" />
         </div>
         <div className="text-center">
-          <p className={`text-sm font-medium ${accentClass}`}>
+          <p className="text-sm font-medium text-[#C77DFF]">
             Error Compiling Model
           </p>
           <p className="mt-1 text-xs text-adam-text-primary/60">
@@ -393,22 +279,10 @@ function FixWithAIButton({
           variant="ghost"
           className={cn(
             'group relative flex items-center gap-2 rounded-lg border',
-            isArchitecture
-              ? 'bg-gradient-to-br from-[#C77DFF]/20 to-adam-neutral-800/70 p-3'
-              : 'bg-gradient-to-br from-adam-blue/20 to-adam-neutral-800/70 p-3',
-            isArchitecture
-              ? 'border-[#C77DFF]/30 text-adam-text-primary'
-              : 'border-adam-blue/30 text-adam-text-primary',
+            'border-[#C77DFF]/30 bg-gradient-to-br from-[#C77DFF]/20 to-adam-neutral-800/70 p-3 text-adam-text-primary',
             'transition-all duration-300 ease-in-out',
-            isArchitecture
-              ? 'hover:border-[#C77DFF]/70 hover:bg-[#C77DFF]/50 hover:text-white'
-              : 'hover:border-adam-blue/70 hover:bg-adam-blue/50 hover:text-white',
-            isArchitecture
-              ? 'hover:shadow-[0_0_25px_rgba(199,125,255,0.4)]'
-              : 'hover:shadow-[0_0_25px_rgba(0,166,255,0.4)]',
-            isArchitecture
-              ? 'focus:outline-none focus:ring-2 focus:ring-[#C77DFF]/30'
-              : 'focus:outline-none focus:ring-2 focus:ring-adam-blue/30',
+            'hover:border-[#C77DFF]/70 hover:bg-[#C77DFF]/50 hover:text-white hover:shadow-[0_0_25px_rgba(199,125,255,0.4)]',
+            'focus:outline-none focus:ring-2 focus:ring-[#C77DFF]/30',
           )}
           onClick={() => {
             if (error && error.name === 'OpenSCADError') {
@@ -416,9 +290,7 @@ function FixWithAIButton({
             }
           }}
         >
-          <div
-            className={`absolute inset-0 rounded-lg bg-gradient-to-br ${isArchitecture ? 'from-[#C77DFF]/20' : 'from-adam-blue/20'} to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100`}
-          />
+          <div className="absolute inset-0 rounded-lg bg-gradient-to-br from-[#C77DFF]/20 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
           <Wrench className="h-4 w-4 transition-transform duration-300 group-hover:rotate-12" />
           <span className="relative text-sm font-medium">Fix with AI</span>
         </Button>

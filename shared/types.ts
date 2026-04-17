@@ -37,8 +37,8 @@ export type Content = {
   // For streaming support - shows in-progress tool calls
   toolCalls?: ToolCall[];
   thinking?: boolean;
-  plan?: DesignPlan;
-  floorPlan?: string; // SVG string
+  // Architectural floor plan SVG — top-down interior room layout.
+  floorPlan?: string;
   // Architectural site plan SVG (sheet A-101) — top-down lot view with
   // property lines, setbacks, driveway, north arrow, and title block.
   sitePlan?: string;
@@ -64,15 +64,6 @@ export type Content = {
     title: string;
     svg: string;
   }>;
-  requestedView?:
-    | 'isometric'
-    | 'top'
-    | 'front'
-    | 'side'
-    | 'perspective'
-    | 'exploded';
-  agentTurn?: number;
-  validationReport?: ValidationIssue[];
 };
 
 export type MeshFileType = string;
@@ -122,17 +113,3 @@ export type Parameter = {
 };
 
 export type Conversation = Database['public']['Tables']['conversations']['Row'];
-
-export type DesignPlan = {
-  title: string;
-  overview: string;
-  steps: Array<{ id: string; action: string; tool: string }>;
-  materials: string[];
-  complexity: 'simple' | 'medium' | 'complex';
-};
-
-export type ValidationIssue = {
-  type: 'error' | 'warning' | 'info';
-  message: string;
-  suggestion?: string;
-};

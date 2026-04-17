@@ -12,7 +12,6 @@ import * as THREE from 'three';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { OrthographicPerspectiveToggle } from '@/components/viewer/OrthographicPerspectiveToggle';
 import { useColor } from '@/contexts/ColorContext';
-import { useMode } from '@/contexts/ModeContext';
 import { useMaterial, type ViewMode } from '@/contexts/MaterialContext';
 import { Switch } from '@/components/ui/switch';
 import { Eye, Box, Grid3x3, Scan } from 'lucide-react';
@@ -28,19 +27,11 @@ import {
 } from '@/utils/architectureMaterials';
 import type { DetectedZone } from '@/contexts/MaterialContext';
 
-export type ViewAngle = 'default' | 'isometric' | 'top' | 'front' | 'side';
-
 /**
- * Handles auto-framing on new geometry and responding to view angle changes.
+ * Auto-frames the camera whenever a new geometry is loaded.
  * Uses OrbitControls via useThree().controls (set by makeDefault).
  */
-function CameraManager({
-  geometry,
-  viewAngle,
-}: {
-  geometry: THREE.BufferGeometry;
-  viewAngle: ViewAngle;
-}) {
+function CameraManager({ geometry }: { geometry: THREE.BufferGeometry }) {
   const { camera, controls } = useThree();
   const prevGeoId = useRef(-1);
 
@@ -52,7 +43,6 @@ function CameraManager({
     return { maxDim: Math.max(rawSize.x, rawSize.z, rawSize.y) };
   }, [geometry]);
 
-  // Auto-frame on new geometry load
   useEffect(() => {
     if (geometry.id === prevGeoId.current) return;
     prevGeoId.current = geometry.id;
@@ -70,33 +60,6 @@ function CameraManager({
       orbit.update();
     }
   }, [geometry, camera, controls, modelInfo]);
-
-  // Respond to explicit view angle changes
-  useEffect(() => {
-    if (viewAngle === 'default') return;
-    const dist = modelInfo.maxDim * 1.5;
-    let pos: THREE.Vector3;
-    if (viewAngle === 'isometric') {
-      pos = new THREE.Vector3(-dist * 0.7, dist * 0.7, dist * 0.7);
-    } else if (viewAngle === 'top') {
-      pos = new THREE.Vector3(0.001, dist * 2, 0.001);
-    } else if (viewAngle === 'front') {
-      pos = new THREE.Vector3(0, dist * 0.15, dist * 1.5);
-    } else {
-      // side
-      pos = new THREE.Vector3(dist * 1.5, dist * 0.15, 0);
-    }
-    camera.position.copy(pos);
-    camera.lookAt(0, 0, 0);
-    if (controls) {
-      const orbit = controls as unknown as {
-        target: THREE.Vector3;
-        update: () => void;
-      };
-      orbit.target.set(0, 0, 0);
-      orbit.update();
-    }
-  }, [viewAngle, camera, controls, modelInfo]);
 
   return null;
 }
@@ -315,16 +278,10 @@ const VIEW_MODE_CONFIG: { mode: ViewMode; label: string; icon: typeof Box }[] =
 interface ThreeSceneProps {
   geometry: THREE.BufferGeometry;
   componentGeometries?: Map<string, THREE.BufferGeometry> | null;
-  viewAngle?: ViewAngle;
 }
 
-export function ThreeScene({
-  geometry,
-  componentGeometries,
-  viewAngle = 'default',
-}: ThreeSceneProps) {
+export function ThreeScene({ geometry, componentGeometries }: ThreeSceneProps) {
   const { color } = useColor();
-  const { mode } = useMode();
   const {
     isRealView,
     setIsRealView,
@@ -336,15 +293,14 @@ export function ThreeScene({
   } = useMaterial();
   const [isOrthographic, setIsOrthographic] = useState(true);
 
-  const isArchitecture = mode === 'architecture';
   const hasComponentGeos =
     componentGeometries != null && componentGeometries.size > 0;
 
   // Heuristic splitting as fallback (only when no AI-tagged components)
   const normalGroups = useMemo(() => {
-    if (hasComponentGeos || !isArchitecture || !isRealView) return null;
+    if (hasComponentGeos || !isRealView) return null;
     return splitGeometryByComponents(geometry);
-  }, [geometry, isArchitecture, isRealView, hasComponentGeos]);
+  }, [geometry, isRealView, hasComponentGeos]);
 
   // Populate detected zones/components for the Materials tab
   useEffect(() => {
@@ -386,12 +342,8 @@ export function ThreeScene({
   }, [geometry]);
 
   const useHeuristicZones =
-    !hasComponentGeos &&
-    isArchitecture &&
-    isRealView &&
-    normalGroups &&
-    normalGroups.length > 0;
-  const useArchLighting = isArchitecture && isRealView;
+    !hasComponentGeos && isRealView && normalGroups && normalGroups.length > 0;
+  const useArchLighting = isRealView;
   const isWireframe = viewMode === 'wireframe';
 
   return (
@@ -495,8 +447,8 @@ export function ThreeScene({
             <SimpleMesh
               geometry={geometry}
               color={color}
-              isArchitecture={isArchitecture}
-              viewMode={isArchitecture ? viewMode : 'realistic'}
+              isArchitecture={true}
+              viewMode={viewMode}
             />
           )}
 
@@ -505,7 +457,7 @@ export function ThreeScene({
           )}
         </Center>
 
-        <CameraManager geometry={geometry} viewAngle={viewAngle} />
+        <CameraManager geometry={geometry} />
         <OrbitControls
           makeDefault
           enableDamping={true}
@@ -520,49 +472,38 @@ export function ThreeScene({
 
       {/* Viewer toolbar */}
       <div className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-xl bg-adam-neutral-800/90 p-1 shadow-lg backdrop-blur-md">
-        {/* View mode selector - architecture only */}
-        {isArchitecture && (
-          <>
-            <div className="flex items-center gap-0.5 rounded-lg bg-adam-neutral-900/50 p-0.5">
-              {VIEW_MODE_CONFIG.map(({ mode: vm, label, icon: Icon }) => (
-                <button
-                  key={vm}
-                  onClick={() => setViewMode(vm)}
-                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-all ${
-                    viewMode === vm
-                      ? 'bg-[#C77DFF]/20 text-[#C77DFF] shadow-sm'
-                      : 'text-adam-text-primary/60 hover:text-adam-text-primary'
-                  }`}
-                  title={label}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{label}</span>
-                </button>
-              ))}
-            </div>
+        <div className="flex items-center gap-0.5 rounded-lg bg-adam-neutral-900/50 p-0.5">
+          {VIEW_MODE_CONFIG.map(({ mode: vm, label, icon: Icon }) => (
+            <button
+              key={vm}
+              onClick={() => setViewMode(vm)}
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-all ${
+                viewMode === vm
+                  ? 'bg-[#C77DFF]/20 text-[#C77DFF] shadow-sm'
+                  : 'text-adam-text-primary/60 hover:text-adam-text-primary'
+              }`}
+              title={label}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{label}</span>
+            </button>
+          ))}
+        </div>
 
-            <div className="mx-1 h-5 w-px bg-adam-text-primary/10" />
-          </>
-        )}
+        <div className="mx-1 h-5 w-px bg-adam-text-primary/10" />
 
-        {/* Real World toggle - architecture only */}
-        {isArchitecture && (
-          <>
-            <div className="flex items-center gap-1.5 px-2">
-              <Eye className="h-3.5 w-3.5 text-adam-text-primary/70" />
-              <span className="text-[11px] text-adam-text-primary/70">
-                Real
-              </span>
-              <Switch
-                checked={isRealView}
-                onCheckedChange={setIsRealView}
-                className="scale-75"
-              />
-            </div>
+        {/* Real World toggle */}
+        <div className="flex items-center gap-1.5 px-2">
+          <Eye className="h-3.5 w-3.5 text-adam-text-primary/70" />
+          <span className="text-[11px] text-adam-text-primary/70">Real</span>
+          <Switch
+            checked={isRealView}
+            onCheckedChange={setIsRealView}
+            className="scale-75"
+          />
+        </div>
 
-            <div className="mx-1 h-5 w-px bg-adam-text-primary/10" />
-          </>
-        )}
+        <div className="mx-1 h-5 w-px bg-adam-text-primary/10" />
 
         {/* Orthographic/Perspective toggle */}
         <OrthographicPerspectiveToggle

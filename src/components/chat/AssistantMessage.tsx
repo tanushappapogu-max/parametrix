@@ -20,7 +20,6 @@ import {
 } from '@/components/ui/tooltip';
 import { useCurrentMessage } from '@/contexts/CurrentMessageContext';
 import { useCallback, useMemo, useState } from 'react';
-import { PlanViewer } from '@/components/PlanViewer';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,7 +32,6 @@ import {
   useRetryMessageMutation,
   useIsLoading,
 } from '@/services/messageService';
-import { useMode } from '@/contexts/ModeContext';
 
 interface AssistantMessageProps {
   message: TreeNode<Message>;
@@ -49,7 +47,6 @@ export function AssistantMessage({
   const { mutate: restoreMessage } = useRestoreMessageMutation();
   const { mutate: retryMessage } = useRetryMessageMutation();
   const isLoading = useIsLoading();
-  const { mode } = useMode();
   const model = message.content.model ?? 'anthropic/claude-sonnet-4.5';
 
   const changeLeaf = useCallback(
@@ -88,28 +85,13 @@ export function AssistantMessage({
         <div className="mr-2 mt-1">
           <Avatar
             className="h-9 w-9 border bg-adam-neutral-950"
-            style={
-              mode === 'architecture' ? { borderColor: '#C77DFF' } : undefined
-            }
+            style={{ borderColor: '#C77DFF' }}
           >
-            <div
-              style={{
-                padding:
-                  mode === 'architecture'
-                    ? '0.15rem'
-                    : '0.6rem 0.5rem 0.5rem 0.55rem',
-              }}
-            >
+            <div style={{ padding: '0.15rem' }}>
               <AvatarImage
-                src={
-                  mode === 'architecture'
-                    ? `${import.meta.env.BASE_URL}logos/parametrix-logo.svg`
-                    : `${import.meta.env.BASE_URL}adam-logo.svg`
-                }
-                alt={mode === 'architecture' ? 'Parametrix' : 'Adam'}
-                className={
-                  mode === 'architecture' ? 'rounded-sm object-contain' : ''
-                }
+                src={`${import.meta.env.BASE_URL}logos/parametrix-logo.svg`}
+                alt="Parametrix"
+                className="rounded-sm object-contain"
               />
             </div>
           </Avatar>
@@ -152,9 +134,6 @@ export function AssistantMessage({
                     ))}
                   </div>
                 )}
-              {message.content.plan && (
-                <PlanViewer plan={message.content.plan} />
-              )}
               {message.content.artifact && (
                 <ObjectButton
                   message={message}
@@ -277,8 +256,7 @@ function ObjectButton({
   currentVersion: number;
 }) {
   const [isHovered, setIsHovered] = useState(false);
-  const { mode } = useMode();
-  let title = mode === 'architecture' ? 'Parametrix Object' : 'Adam Object';
+  let title = 'Parametrix Object';
   if (message.content.artifact) {
     title = message.content.artifact.title;
   }
@@ -291,9 +269,7 @@ function ObjectButton({
       className={cn(
         'group relative bg-black p-2 hover:bg-adam-bg-dark',
         currentMessage && currentMessage.id === message.id
-          ? mode === 'architecture'
-            ? 'border-[#C77DFF]'
-            : 'border-adam-blue'
+          ? 'border-[#C77DFF]'
           : 'border-gray-200/20 dark:border-gray-700',
       )}
       onClick={() => setCurrentMessage(message)}

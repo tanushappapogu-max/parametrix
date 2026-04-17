@@ -1,19 +1,13 @@
 import { Avatar, AvatarImage } from '@/components/ui/avatar';
 import { AnimatedEllipsis } from '@/components/chat/AnimatedEllipsis';
-import { useMode } from '@/contexts/ModeContext';
 
 export function AssistantLoading() {
-  const { mode } = useMode();
   return (
     <div className="flex w-full p-1">
       <div className="mr-2 mt-1">
         <Avatar
           className="h-9 w-9 border bg-adam-neutral-950"
-          style={
-            mode === 'architecture'
-              ? { borderColor: '#C77DFF', padding: '0.15rem' }
-              : { borderColor: undefined, padding: '0.375rem' }
-          }
+          style={{ borderColor: '#C77DFF', padding: '0.15rem' }}
         >
           <AvatarImage
             src={`${import.meta.env.BASE_URL}logos/parametrix-logo.svg`}

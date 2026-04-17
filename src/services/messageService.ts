@@ -42,7 +42,6 @@ import {
 import { updateParameter } from '@/utils/parameterUtils';
 import { useCallback } from 'react';
 import { PARAMETRIC_MODELS } from '@/lib/utils';
-import { useMode } from '@/contexts/ModeContext';
 
 function messageSentConversationUpdate(
   newMessage: Message,
@@ -182,15 +181,11 @@ export function useParametricChatMutation({
       messageId,
       conversationId,
       thinking,
-      mode,
-      agentMode,
     }: {
       model: Model;
       messageId: string;
       conversationId: string;
       thinking?: boolean;
-      mode?: string;
-      agentMode?: string;
     }) => {
       const newMessageId = crypto.randomUUID();
       let initialized = false;
@@ -201,8 +196,6 @@ export function useParametricChatMutation({
         model,
         newMessageId,
         thinking,
-        mode,
-        agentMode,
       });
 
       const doFetch = async (token: string) =>
@@ -383,7 +376,6 @@ export function useSendContentMutation({
   >;
 }) {
   const { mutateAsync: insertMessageAsync } = useInsertMessageMutation();
-  const { mode, agentMode } = useMode();
 
   const { mutateAsync: sendToParametricChat } = useParametricChatMutation({
     conversationId: conversation.id,
@@ -404,8 +396,6 @@ export function useSendContentMutation({
         messageId: userMessage.id,
         conversationId: conversation.id,
         thinking: content.thinking,
-        mode,
-        agentMode,
       });
     },
   });
@@ -464,7 +454,6 @@ export function useUpdateMessageOptimisticMutation() {
 
 export function useEditMessageMutation() {
   const { conversation } = useConversation();
-  const { mode, agentMode } = useMode();
 
   const { mutateAsync: insertMessageAsync } = useInsertMessageMutation();
 
@@ -487,8 +476,6 @@ export function useEditMessageMutation() {
         messageId: userMessage.id,
         conversationId: conversation.id,
         thinking: updatedMessage.content.thinking,
-        mode,
-        agentMode,
       });
     },
     onError: (error) => {
@@ -499,7 +486,6 @@ export function useEditMessageMutation() {
 
 export function useRetryMessageMutation() {
   const { conversation, updateConversationAsync } = useConversation();
-  const { mode, agentMode } = useMode();
 
   const { mutateAsync: sendToParametricChat } = useParametricChatMutation({
     conversationId: conversation.id,
@@ -526,8 +512,6 @@ export function useRetryMessageMutation() {
         messageId: id,
         conversationId: conversation.id,
         thinking,
-        mode,
-        agentMode,
       });
     },
     onError: (error) => {

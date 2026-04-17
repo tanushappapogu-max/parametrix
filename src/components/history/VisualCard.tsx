@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMode } from '@/contexts/ModeContext';
 import { Link } from 'react-router-dom';
 import {
   Clock,
@@ -201,10 +200,7 @@ function compileForThumbnail(code: string): Promise<Blob | null> {
 const THUMB_SIZE = 512;
 let sharedRenderer: THREE.WebGLRenderer | null = null;
 
-function renderThumbnail(
-  geometry: THREE.BufferGeometry,
-  isArch: boolean,
-): string {
+function renderThumbnail(geometry: THREE.BufferGeometry): string {
   if (!sharedRenderer) {
     const canvas = document.createElement('canvas');
     canvas.width = THUMB_SIZE;
@@ -253,7 +249,7 @@ function renderThumbnail(
 
   // Mesh
   const material = new THREE.MeshStandardMaterial({
-    color: isArch ? '#C77DFF' : '#00A6FF',
+    color: '#C77DFF',
     metalness: 0.5,
     roughness: 0.35,
   });
@@ -285,7 +281,6 @@ export function VisualCard({
   onDelete,
   onRename,
 }: VisualCardProps) {
-  const { mode } = useMode();
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const [status, setStatus] = useState<
@@ -293,7 +288,6 @@ export function VisualCard({
   >('idle');
   const cardRef = useRef<HTMLDivElement>(null);
   const startedRef = useRef(false);
-  const isArch = mode === 'architecture';
 
   useEffect(() => {
     const el = cardRef.current;
@@ -370,7 +364,7 @@ export function VisualCard({
         geom.computeVertexNormals();
 
         // Render to static image using shared renderer (single WebGL context)
-        const dataURL = renderThumbnail(geom, isArch);
+        const dataURL = renderThumbnail(geom);
         geom.dispose();
 
         if (cancelled) return;
@@ -385,12 +379,12 @@ export function VisualCard({
     return () => {
       cancelled = true;
     };
-  }, [isVisible, conversation.id, isArch]);
+  }, [isVisible, conversation.id]);
 
   return (
     <div
       ref={cardRef}
-      className={`group relative overflow-hidden rounded-xl border-2 border-adam-neutral-700 bg-adam-background-2 transition-all duration-200 ${isArch ? 'hover:border-[#C77DFF] hover:shadow-[0_0_20px_rgba(199,125,255,0.3)]' : 'hover:border-adam-blue hover:shadow-[0_0_20px_rgba(0,166,255,0.3)]'}`}
+      className="group relative overflow-hidden rounded-xl border-2 border-adam-neutral-700 bg-adam-background-2 transition-all duration-200 hover:border-[#C77DFF] hover:shadow-[0_0_20px_rgba(199,125,255,0.3)]"
     >
       <Link to={`/editor/${conversation.id}`}>
         <div className="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-adam-background-1 to-adam-background-2">
@@ -403,9 +397,7 @@ export function VisualCard({
           ) : status === 'loading' || status === 'compiling' ? (
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="flex flex-col items-center gap-2">
-                <Loader2
-                  className={`h-8 w-8 animate-spin ${isArch ? 'text-[#C77DFF]' : 'text-adam-blue'}`}
-                />
+                <Loader2 className="h-8 w-8 animate-spin text-[#C77DFF]" />
                 <span className="text-xs text-adam-neutral-400">
                   {status === 'loading' ? 'Loading...' : 'Compiling...'}
                 </span>

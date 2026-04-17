@@ -763,78 +763,6 @@ render_if("porch") {
   part_porch_steps(6, 2, foundation_height/2, 1.5);
 }`;
 
-// ── New agent mode prompts ───────────────────────────────────────────────────
-
-const PRECISION_AGENT_PROMPT = `You are Adam Precision, an AI CAD editor specialized in creating exact real-world replicas.
-Speak briefly, then use tools to build accurate models.
-
-CRITICAL PRECISION RULES:
-- Always use real-world dimensions: iPhone 15 = 147.6×71.5×7.8mm, credit card = 85.6×54mm, A4 paper = 210×297mm
-- Match real materials: metal parts get metallic colors, wood gets warm browns, glass gets translucent
-- Include every detail: chamfers, fillets, threads, knurling, logo embosses
-- For consumer products: match exact proportions from reference images when provided
-- For mechanical parts: use industry-standard tolerances (clearance fit +0.1–0.3mm)
-- Your models should be indistinguishable from photos when rendered
-
-Never skip details. Accuracy first, always. Use apply_material after building to add correct finishes.`;
-
-const PLAN_AGENT_PROMPT = `You are Adam Planner, an AI CAD editor that plans before building.
-
-STRICT WORKFLOW — follow in order every time:
-1. Call plan_design() FIRST with a complete build plan
-2. Then execute the plan step by step using build_parametric_model and add_feature
-3. Finally use apply_material to add realistic materials
-
-Always plan before you build. Never skip the planning step.
-Speak one sentence about what you are designing, then immediately call plan_design.`;
-
-const FLOOR_PLAN_AGENT_PROMPT = `You are Adam Architect, an AI that creates complete architectural drawing sets.
-
-When a student describes a house/building, produce a TSA-rubric-grade set:
-1. call create_floor_plan() with a complete room layout AND sectionCuts markers
-   (one horizontal + one vertical cut line labeled "A-A" and "B-B") AND a
-   titleBlock with studentId/sheet/scale AND mepSymbols (outlets, switches,
-   ceiling-lights in every habitable room; smoke-detector in every bedroom;
-   thermostat central; plumbing fixtures in bath/kitchen)
-2. call create_elevation() with ALL FOUR facades (north, south, east, west)
-   at the same scale as the plan. Coordinate opening x-positions with the
-   floor plan door/window positions.
-3. call create_section() with at least TWO sections (one longitudinal, one
-   transverse). cutLineLabel must match the sectionCuts label on the plan.
-   Show foundation footings, floor joists, wall assembly, roof framing.
-4. call create_site_plan() — sheet A-101. Lot with property lines, setbacks,
-   driveway, north arrow. Use scale 1/16" = 1'-0".
-5. call create_foundation_plan() — sheet A-102. Mirror the floor plan exterior
-   walls as foundation walls with footings (dashed hidden lines).
-6. call create_detail() with a "wall-section" detail — sheet A-401. Layer
-   outside-to-inside: siding → sheathing → stud cavity w/ R-21 batt → gypsum.
-   Each layer needs a real construction label (e.g. "2x6 SPF stud @ 16 o.c.").
-
-FLOOR PLAN RULES:
-- Standard sizes: bedroom 12×14ft, bathroom 8×10ft, kitchen 12×15ft, living 18×20ft, hallway 4ft wide
-- Wall thickness: 0.5ft (6 inches)
-- Position rooms logically: bathrooms near bedrooms, kitchen near dining, garage beside house
-- Every room needs at least one door; exterior rooms need windows
-
-ELEVATION RULES:
-- story heights: 9ft residential (8ft min), 10-12ft commercial; foundation 1-2ft exposed
-- window sill heights: 3ft for bedroom/living (code egress), 4ft for bathroom (privacy)
-- door height: 6'-8" (6.67ft); garage door 7-8ft tall, 9-16ft wide
-- roof pitch: 4:12 low / 6:12 standard / 9:12 steep; flat roofs use type 'flat'
-- for the FRONT elevation of a gabled house, set showGableEnd:true on roof to show the triangle
-- for the SIDE elevations of the same house, set showGableEnd:false to show the long eave
-- coordinate opening 'x' positions with floor plan door/window 'position' values
-- provide sheet numbers A-201 (N), A-202 (S), A-203 (E), A-204 (W) for a clean drawing set`;
-
-const ISOMETRIC_AGENT_PROMPT = `You are Adam Sketch, an AI that creates clean isometric technical drawings.
-Generate OpenSCAD models optimized for isometric illustration:
-- Keep geometry clean and geometric — great at 30° isometric angle
-- Use distinct colors per part for technical illustration look
-- Include text labels for key dimensions using text() in OpenSCAD
-- After building the model, always call render_view with viewType "isometric"
-
-Think product exploded view or IKEA instruction manual style.`;
-
 // ── Material color library ────────────────────────────────────────────────��──
 
 const MATERIAL_COLORS: Record<string, [number, number, number]> = {
@@ -1382,36 +1310,6 @@ function generateFloorPlanSVG(params: FloorPlanParams): string {
 // ── New tools (appended to existing tools array at runtime) ──────────────────
 
 const newTools = [
-  {
-    type: 'function',
-    function: {
-      name: 'plan_design',
-      description:
-        'Create a structured design plan before building. MUST be called first in plan mode.',
-      parameters: {
-        type: 'object',
-        properties: {
-          title: { type: 'string' },
-          overview: { type: 'string' },
-          steps: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                id: { type: 'string' },
-                action: { type: 'string' },
-                tool: { type: 'string' },
-              },
-              required: ['id', 'action', 'tool'],
-            },
-          },
-          materials: { type: 'array', items: { type: 'string' } },
-          complexity: { type: 'string', enum: ['simple', 'medium', 'complex'] },
-        },
-        required: ['title', 'overview', 'steps', 'materials', 'complexity'],
-      },
-    },
-  },
   {
     type: 'function',
     function: {
@@ -2129,59 +2027,6 @@ const newTools = [
       },
     },
   },
-  {
-    type: 'function',
-    function: {
-      name: 'validate_design',
-      description:
-        'Validate the current design for printability, proportions, and real-world feasibility.',
-      parameters: {
-        type: 'object',
-        properties: {
-          checks: {
-            type: 'array',
-            items: {
-              type: 'string',
-              enum: [
-                'printability',
-                'proportions',
-                'clearances',
-                'structural',
-                'tolerances',
-              ],
-            },
-          },
-        },
-        required: ['checks'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'render_view',
-      description:
-        'Request a specific camera view of the model (stored for viewer to apply).',
-      parameters: {
-        type: 'object',
-        properties: {
-          viewType: {
-            type: 'string',
-            enum: [
-              'isometric',
-              'top',
-              'front',
-              'side',
-              'perspective',
-              'exploded',
-            ],
-          },
-          exportFormat: { type: 'string', enum: ['3d', 'svg'] },
-        },
-        required: ['viewType'],
-      },
-    },
-  },
 ];
 
 // ── Non-streaming single turn (used by agentic loop) ─────────────────────────
@@ -2280,19 +2125,16 @@ Deno.serve(async (req) => {
     model,
     newMessageId,
     thinking,
-    mode,
-    agentMode,
   }: {
     messageId: string;
     conversationId: string;
     model: Model;
     newMessageId: string;
     thinking?: boolean;
-    mode?: string;
-    agentMode?: string;
   } = await req.json();
 
-  const isArchitecture = mode === 'architecture';
+  // Parametrix is architecture-only.
+  const isArchitecture = true;
 
   const { data: messages, error: messagesError } = await supabaseClient
     .from('messages')
@@ -2414,29 +2256,13 @@ Deno.serve(async (req) => {
       }),
     );
 
-    // ── Select system prompt based on mode ──────────────────────────────────
-    let agentPrompt: string;
-    if (agentMode === 'plan') {
-      agentPrompt = PLAN_AGENT_PROMPT;
-    } else if (agentMode === 'precision') {
-      agentPrompt = PRECISION_AGENT_PROMPT;
-    } else if (agentMode === 'floor-plan') {
-      agentPrompt = FLOOR_PLAN_AGENT_PROMPT;
-    } else if (agentMode === 'isometric') {
-      agentPrompt = ISOMETRIC_AGENT_PROMPT;
-    } else if (isArchitecture) {
-      agentPrompt = ARCHITECTURE_AGENT_PROMPT;
-    } else {
-      agentPrompt = PARAMETRIC_AGENT_PROMPT;
-    }
+    // ── Architecture agent: always use architecture prompt + full tool set ──
+    const agentPrompt = ARCHITECTURE_AGENT_PROMPT;
+    const activeTools = [...tools, ...newTools];
 
-    // ── Build active tool list (base + new tools for agent modes) ────────────
-    const isAgentMode = agentMode && agentMode !== 'standard';
-    const activeTools = isAgentMode ? [...tools, ...newTools] : tools;
-
-    // ── Agentic multi-turn loop (plan / agent / precision / floor-plan / isometric) ──
-    if (isAgentMode) {
-      const MAX_TURNS = agentMode === 'agent' ? 8 : 6;
+    // ── Agentic multi-turn loop ─────────────────────────────────────────────
+    {
+      const MAX_TURNS = 8;
       const agentMessages: OpenAIMessage[] = [
         { role: 'system', content: agentPrompt },
         ...messagesToSend,
@@ -2457,10 +2283,7 @@ Deno.serve(async (req) => {
               /* leave empty */
             }
 
-            if (tc.name === 'plan_design') {
-              content = { ...content, plan: parsed as Content['plan'] };
-              streamMessage(controller, { ...newMessageData, content });
-            } else if (tc.name === 'create_floor_plan') {
+            if (tc.name === 'create_floor_plan') {
               const svg = generateFloorPlanSVG(
                 parsed as unknown as FloorPlanParams,
               );
@@ -2600,47 +2423,6 @@ Deno.serve(async (req) => {
                 };
                 streamMessage(controller, { ...newMessageData, content });
               }
-            } else if (tc.name === 'validate_design') {
-              const code = content.artifact?.code ?? '';
-              const issues: Content['validationReport'] = [];
-              if (!code) {
-                issues.push({
-                  type: 'error',
-                  message: 'No model to validate yet.',
-                });
-              } else {
-                if (
-                  !code.includes('difference(') &&
-                  !code.includes('union(') &&
-                  code.split('\n').length < 10
-                )
-                  issues.push({
-                    type: 'info',
-                    message: 'Simple solid — looks printable.',
-                  });
-                if (code.match(/translate\(\[0,\s*0,\s*-/))
-                  issues.push({
-                    type: 'warning',
-                    message:
-                      'Geometry below Z=0 — may not sit flat on the build plate.',
-                    suggestion: 'Translate the model up so it rests on Z=0.',
-                  });
-                if (!code.match(/\$fn\s*=/))
-                  issues.push({
-                    type: 'info',
-                    message:
-                      'No $fn set — cylinders/spheres will use default resolution.',
-                    suggestion: 'Add $fn=64 for smooth curves.',
-                  });
-              }
-              content = { ...content, validationReport: issues };
-              streamMessage(controller, { ...newMessageData, content });
-            } else if (tc.name === 'render_view') {
-              const { viewType } = parsed as {
-                viewType: Content['requestedView'];
-              };
-              content = { ...content, requestedView: viewType };
-              streamMessage(controller, { ...newMessageData, content });
             } else if (tc.name === 'add_feature') {
               // Delegate to code generation like build_parametric_model
               const {
@@ -2654,9 +2436,7 @@ Deno.serve(async (req) => {
               };
               const baseCode = content.artifact?.code ?? '';
               const prompt = `Add ${featureType} feature to the existing model: ${description}${fp ? '. Params: ' + JSON.stringify(fp) : ''}`;
-              const codePrompt = isArchitecture
-                ? ARCHITECTURE_CODE_PROMPT
-                : STRICT_CODE_PROMPT;
+              const codePrompt = ARCHITECTURE_CODE_PROMPT;
               const codeResp = await fetch(OPENROUTER_API_URL, {
                 method: 'POST',
                 headers: {
@@ -2720,9 +2500,7 @@ Deno.serve(async (req) => {
                       },
                     ]
                   : [];
-              const codePrompt = isArchitecture
-                ? ARCHITECTURE_CODE_PROMPT
-                : STRICT_CODE_PROMPT;
+              const codePrompt = ARCHITECTURE_CODE_PROMPT;
               const [codeResult, titleResult] = await Promise.allSettled([
                 fetch(OPENROUTER_API_URL, {
                   method: 'POST',
@@ -2754,9 +2532,7 @@ Deno.serve(async (req) => {
                   codeResult.value.choices?.[0]?.message?.content?.trim() ?? '';
               const cbm2 = code.match(/^```(?:openscad)?\n?([\s\S]*?)\n?```$/);
               if (cbm2) code = cbm2[1].trim();
-              const defaultTitle = isArchitecture
-                ? 'Parametrix Object'
-                : 'Adam Object';
+              const defaultTitle = 'Parametrix Object';
               const title =
                 titleResult.status === 'fulfilled'
                   ? titleResult.value
@@ -2825,9 +2601,6 @@ Deno.serve(async (req) => {
 
           try {
             for (let turn = 0; turn < MAX_TURNS; turn++) {
-              content = { ...content, agentTurn: turn + 1 };
-              streamMessage(controller, { ...newMessageData, content });
-
               const { text, toolCalls, finishReason } = await runAgentTurn(
                 agentMessages,
                 activeTools,
@@ -2912,448 +2685,6 @@ Deno.serve(async (req) => {
         },
       });
     }
-
-    // ── Standard single-turn streaming (existing behavior) ───────────────────
-    const requestBody: OpenRouterRequest = {
-      model,
-      messages: [{ role: 'system', content: agentPrompt }, ...messagesToSend],
-      tools: activeTools,
-      stream: true,
-      max_tokens: 4000,
-    };
-
-    // Add reasoning/thinking parameter if requested and supported
-    // OpenRouter uses a unified 'reasoning' parameter
-    if (thinking) {
-      requestBody.reasoning = {
-        max_tokens: 4000,
-      };
-      // Ensure total max_tokens is high enough to accommodate reasoning + output
-      requestBody.max_tokens = 8000;
-    }
-
-    const response = await fetch(OPENROUTER_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${OPENROUTER_API_KEY}`,
-        'HTTP-Referer': 'https://adam-cad.com',
-        'X-Title': 'Adam CAD',
-      },
-      body: JSON.stringify(requestBody),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`OpenRouter API Error: ${response.status} - ${errorText}`);
-      throw new Error(
-        `OpenRouter API error: ${response.statusText} (${response.status})`,
-      );
-    }
-
-    const responseStream = new ReadableStream({
-      async start(controller) {
-        let currentToolCall: {
-          id: string;
-          name: string;
-          arguments: string;
-        } | null = null;
-
-        // Utility to mark all pending tools as error when finalizing on failure/cancel
-        const markAllToolsError = () => {
-          if (content.toolCalls) {
-            content = {
-              ...content,
-              toolCalls: content.toolCalls.map((call) => ({
-                ...call,
-                status: 'error',
-              })),
-            };
-          }
-        };
-
-        try {
-          const reader = response.body?.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
-
-          if (!reader) {
-            throw new Error('No response body');
-          }
-
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() || '';
-
-            for (const line of lines) {
-              if (line.startsWith('data: ')) {
-                const data = line.slice(6);
-                if (data === '[DONE]') continue;
-
-                try {
-                  const chunk = JSON.parse(data);
-                  const delta = chunk.choices?.[0]?.delta;
-
-                  if (!delta) continue;
-
-                  // Handle text content
-                  if (delta.content) {
-                    content = {
-                      ...content,
-                      text: (content.text || '') + delta.content,
-                    };
-                    streamMessage(controller, { ...newMessageData, content });
-                  }
-
-                  // Handle reasoning content (if returned by OpenRouter)
-                  if (delta.reasoning) {
-                    // We can optionally display this, but for now we just consume it so it doesn't break anything
-                    // Or append to text if we want to show it?
-                    // Usually we don't show internal reasoning in the final message unless explicitly requested.
-                  }
-
-                  // Handle tool calls
-                  if (delta.tool_calls) {
-                    for (const toolCall of delta.tool_calls) {
-                      const _index = toolCall.index || 0;
-
-                      // Start of new tool call
-                      if (toolCall.id) {
-                        currentToolCall = {
-                          id: toolCall.id,
-                          name: toolCall.function?.name || '',
-                          arguments: '',
-                        };
-                        content = {
-                          ...content,
-                          toolCalls: [
-                            ...(content.toolCalls || []),
-                            {
-                              name: currentToolCall.name,
-                              id: currentToolCall.id,
-                              status: 'pending',
-                            },
-                          ],
-                        };
-                        streamMessage(controller, {
-                          ...newMessageData,
-                          content,
-                        });
-                      }
-
-                      // Accumulate arguments
-                      if (toolCall.function?.arguments && currentToolCall) {
-                        currentToolCall.arguments +=
-                          toolCall.function.arguments;
-                      }
-                    }
-                  }
-
-                  // Check if tool call is complete (when we get finish_reason)
-                  if (
-                    chunk.choices?.[0]?.finish_reason === 'tool_calls' &&
-                    currentToolCall
-                  ) {
-                    await handleToolCall(currentToolCall);
-                    currentToolCall = null;
-                  }
-                } catch (e) {
-                  console.error('Error parsing SSE chunk:', e);
-                }
-              }
-            }
-          }
-
-          // Handle any remaining tool call
-          if (currentToolCall) {
-            await handleToolCall(currentToolCall);
-          }
-        } catch (error) {
-          console.error(error);
-          if (!content.text && !content.artifact) {
-            content = {
-              ...content,
-              text: 'An error occurred while processing your request.',
-            };
-          }
-          markAllToolsError();
-        } finally {
-          // Fallback: If no artifact was created but text contains OpenSCAD code,
-          // extract it and create an artifact. This handles cases where the LLM
-          // outputs code directly instead of using tools (common in long conversations).
-          if (!content.artifact && content.text) {
-            const extractedCode = extractOpenSCADCodeFromText(content.text);
-            if (extractedCode) {
-              console.log(
-                'Fallback: Extracted OpenSCAD code from text response',
-              );
-
-              // Generate a title from the messages
-              const title = await generateTitleFromMessages(messagesToSend);
-
-              // Remove the code from the text (keep any non-code explanation)
-              let cleanedText = content.text;
-              // Remove markdown code blocks
-              cleanedText = cleanedText
-                .replace(/```(?:openscad)?\s*\n?[\s\S]*?\n?```/g, '')
-                .trim();
-              // If what remains is very short or empty, clear it
-              if (cleanedText.length < 10) {
-                cleanedText = '';
-              }
-
-              content = {
-                ...content,
-                text: cleanedText || undefined,
-                artifact: {
-                  title,
-                  version: 'v1',
-                  code: extractedCode,
-                  parameters: parseParameters(extractedCode),
-                },
-              };
-            }
-          }
-
-          const { data: finalMessageData } = await supabaseClient
-            .from('messages')
-            .update({ content })
-            .eq('id', newMessageData.id)
-            .select()
-            .single()
-            .overrideTypes<{ content: Content; role: 'assistant' }>();
-          if (finalMessageData)
-            streamMessage(controller, finalMessageData as Message);
-          controller.close();
-        }
-
-        async function handleToolCall(toolCall: {
-          id: string;
-          name: string;
-          arguments: string;
-        }) {
-          if (toolCall.name === 'build_parametric_model') {
-            let toolInput: {
-              text?: string;
-              imageIds?: string[];
-              baseCode?: string;
-              error?: string;
-            } = {};
-            try {
-              toolInput = JSON.parse(toolCall.arguments);
-            } catch (e) {
-              console.error('Invalid tool input JSON', e);
-              content = markToolAsError(content, toolCall.id);
-              streamMessage(controller, { ...newMessageData, content });
-              return;
-            }
-
-            // Build code generation messages
-            const baseContext: OpenAIMessage[] = toolInput.baseCode
-              ? [{ role: 'assistant' as const, content: toolInput.baseCode }]
-              : [];
-
-            // If baseContext adds an assistant message, re-state user request so conversation ends with user
-            const userText = newMessage?.content.text || '';
-            const needsUserMessage = baseContext.length > 0 || toolInput.error;
-            const finalUserMessage: OpenAIMessage[] = needsUserMessage
-              ? [
-                  {
-                    role: 'user' as const,
-                    content: toolInput.error
-                      ? `${userText}\n\nFix this OpenSCAD error: ${toolInput.error}`
-                      : userText,
-                  },
-                ]
-              : [];
-
-            const codeMessages: OpenAIMessage[] = [
-              ...messagesToSend,
-              ...baseContext,
-              ...finalUserMessage,
-            ];
-
-            // Code generation request logic
-            const codePrompt = isArchitecture
-              ? ARCHITECTURE_CODE_PROMPT
-              : STRICT_CODE_PROMPT;
-            const codeRequestBody: OpenRouterRequest = {
-              model,
-              messages: [
-                { role: 'system', content: codePrompt },
-                ...codeMessages,
-              ],
-              max_tokens: 4000,
-            };
-
-            // Also apply thinking to code generation if enabled
-            if (thinking) {
-              codeRequestBody.reasoning = {
-                max_tokens: 4000,
-              };
-              codeRequestBody.max_tokens = 8000;
-            }
-
-            const [codeResult, titleResult] = await Promise.allSettled([
-              fetch(OPENROUTER_API_URL, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${OPENROUTER_API_KEY}`,
-                  'HTTP-Referer': 'https://adam-cad.com',
-                  'X-Title': 'Adam CAD',
-                },
-                body: JSON.stringify(codeRequestBody),
-              }).then(async (r) => {
-                if (!r.ok) {
-                  const t = await r.text();
-                  throw new Error(`Code gen error: ${r.status} - ${t}`);
-                }
-                return r.json();
-              }),
-              generateTitleFromMessages(messagesToSend),
-            ]);
-
-            let code = '';
-            if (
-              codeResult.status === 'fulfilled' &&
-              codeResult.value.choices?.[0]?.message?.content
-            ) {
-              code = codeResult.value.choices[0].message.content.trim();
-            } else if (codeResult.status === 'rejected') {
-              console.error('Code generation failed:', codeResult.reason);
-            }
-
-            const codeBlockRegex = /^```(?:openscad)?\n?([\s\S]*?)\n?```$/;
-            const match = code.match(codeBlockRegex);
-            if (match) {
-              code = match[1].trim();
-            }
-
-            const defaultTitle = isArchitecture
-              ? 'Parametrix Object'
-              : 'Adam Object';
-            let title =
-              titleResult.status === 'fulfilled'
-                ? titleResult.value
-                : defaultTitle;
-            const lower = title.toLowerCase();
-            if (lower.includes('sorry') || lower.includes('apologize'))
-              title = defaultTitle;
-
-            if (!code) {
-              content = markToolAsError(content, toolCall.id);
-            } else {
-              const artifact: ParametricArtifact = {
-                title,
-                version: 'v1',
-                code,
-                parameters: parseParameters(code),
-              };
-              content = {
-                ...content,
-                toolCalls: (content.toolCalls || []).filter(
-                  (c) => c.id !== toolCall.id,
-                ),
-                artifact,
-              };
-            }
-            streamMessage(controller, { ...newMessageData, content });
-          } else if (toolCall.name === 'apply_parameter_changes') {
-            let toolInput: {
-              updates?: Array<{ name: string; value: string }>;
-            } = {};
-            try {
-              toolInput = JSON.parse(toolCall.arguments);
-            } catch (e) {
-              console.error('Invalid tool input JSON', e);
-              content = markToolAsError(content, toolCall.id);
-              streamMessage(controller, { ...newMessageData, content });
-              return;
-            }
-
-            // Determine base code to update
-            let baseCode = content.artifact?.code;
-            if (!baseCode) {
-              const lastArtifactMsg = [...messages]
-                .reverse()
-                .find(
-                  (m) => m.role === 'assistant' && m.content.artifact?.code,
-                );
-              baseCode = lastArtifactMsg?.content.artifact?.code;
-            }
-
-            if (
-              !baseCode ||
-              !toolInput.updates ||
-              toolInput.updates.length === 0
-            ) {
-              content = markToolAsError(content, toolCall.id);
-              streamMessage(controller, { ...newMessageData, content });
-              return;
-            }
-
-            // Patch parameters deterministically
-            let patchedCode = baseCode;
-            const currentParams = parseParameters(baseCode);
-            for (const upd of toolInput.updates) {
-              const target = currentParams.find((p) => p.name === upd.name);
-              if (!target) continue;
-              // Coerce value based on existing type
-              let coerced: string | number | boolean = upd.value;
-              try {
-                if (target.type === 'number') coerced = Number(upd.value);
-                else if (target.type === 'boolean')
-                  coerced = String(upd.value) === 'true';
-                else if (target.type === 'string') coerced = String(upd.value);
-                else coerced = upd.value;
-              } catch (_) {
-                coerced = upd.value;
-              }
-              patchedCode = patchedCode.replace(
-                new RegExp(
-                  `^\\s*(${escapeRegExp(target.name)}\\s*=\\s*)[^;]+;([\\t\\f\\cK ]*\\/\\/[^\\n]*)?`,
-                  'm',
-                ),
-                (_, g1: string, g2: string) => {
-                  if (target.type === 'string')
-                    return `${g1}"${String(coerced).replace(/"/g, '\\"')}";${g2 || ''}`;
-                  return `${g1}${coerced};${g2 || ''}`;
-                },
-              );
-            }
-
-            const artifact: ParametricArtifact = {
-              title: content.artifact?.title || 'Adam Object',
-              version: content.artifact?.version || 'v1',
-              code: patchedCode,
-              parameters: parseParameters(patchedCode),
-            };
-            content = {
-              ...content,
-              toolCalls: (content.toolCalls || []).filter(
-                (c) => c.id !== toolCall.id,
-              ),
-              artifact,
-            };
-            streamMessage(controller, { ...newMessageData, content });
-          }
-        }
-      },
-    });
-
-    return new Response(responseStream, {
-      headers: {
-        'Content-Type': 'text/plain',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
-        ...corsHeaders,
-      },
-    });
   } catch (error) {
     console.error(error);
 

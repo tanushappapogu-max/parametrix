@@ -33,8 +33,6 @@ import { useItemSelection } from '@/hooks/useItemSelection';
 import { AnimatePresence, motion } from 'framer-motion';
 import { processSTL, isValidSTL } from '@/utils/meshUtils';
 import { MeshFilesContext } from '@/contexts/MeshFilesContext';
-import { useMode } from '@/contexts/ModeContext';
-import { AgentModePicker } from '@/components/AgentModePicker';
 
 interface TextAreaChatProps {
   onSubmit: (content: Content) => void;
@@ -78,7 +76,6 @@ function TextAreaChat({
   const { images, setImages, meshUpload, setMeshUpload } = useItemSelection();
   // MeshFilesContext is optional (only available in EditorView)
   const meshFilesContext = useContext(MeshFilesContext);
-  const { mode } = useMode();
 
   // Check if current model supports thinking
   const selectedModelConfig = PARAMETRIC_MODELS.find((m) => m.id === model);
@@ -815,9 +812,7 @@ function TextAreaChat({
         className={cn(
           'relative rounded-2xl border-2',
           isFocused
-            ? mode === 'architecture'
-              ? 'border-[#C77DFF] shadow-[inset_0px_0px_8px_0px_rgba(0,0,0,0.08)]'
-              : 'border-adam-blue shadow-[inset_0px_0px_8px_0px_rgba(0,0,0,0.08)]'
+            ? 'border-[#C77DFF] shadow-[inset_0px_0px_8px_0px_rgba(0,0,0,0.08)]'
             : 'border-adam-neutral-700 shadow-[inset_0px_0px_8px_0px_rgba(0,0,0,0.04)] hover:border-adam-neutral-500',
           'bg-adam-neutral-950 transition-all duration-300',
         )}
@@ -902,7 +897,6 @@ function TextAreaChat({
         </div>
         <div className="flex items-center justify-between border-t border-adam-neutral-700 p-3">
           <div className="flex items-center gap-3">
-            <AgentModePicker />
             {/* Existing image/STL upload button */}
             <div
               className={cn(
@@ -951,7 +945,7 @@ function TextAreaChat({
                 handleSubmit();
               }}
               className={cn(
-                `flex h-8 w-8 transform items-center justify-center rounded-lg p-1 text-white transition-all duration-300 hover:scale-105 disabled:opacity-50 disabled:hover:scale-100 ${mode === 'architecture' ? 'bg-[#C77DFF] hover:bg-[#B56DEF]' : 'bg-adam-blue hover:bg-adam-blue/90'}`,
+                'flex h-8 w-8 transform items-center justify-center rounded-lg bg-[#C77DFF] p-1 text-white transition-all duration-300 hover:scale-105 hover:bg-[#B56DEF] disabled:opacity-50 disabled:hover:scale-100',
                 (images.some((img) => img.isUploading) ||
                   meshUpload?.isProcessing) &&
                   'opacity-50',

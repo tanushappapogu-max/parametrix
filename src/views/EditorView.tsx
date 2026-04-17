@@ -14,18 +14,14 @@ import { useConversation } from '@/services/conversationService';
 import { BlobContext } from '@/contexts/BlobContext';
 import { ColorContext } from '@/contexts/ColorContext';
 import { MaterialContext } from '@/contexts/MaterialContext';
-import { useMode } from '@/contexts/ModeContext';
 
 export default function EditorView() {
   const { id: conversationId } = useParams();
-  const { mode } = useMode();
   const [currentMessage, setCurrentMessage] = useState<Message | null>(null);
   const [images, setImages] = useState<MessageItem[]>([]);
   const [meshUpload, setMeshUpload] = useState<MeshUploadState | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
-  const [color, setColor] = useState<string>(
-    mode === 'architecture' ? '#C77DFF' : '#00A6FF',
-  );
+  const [color, setColor] = useState<string>('#C77DFF');
   const [isRealView, setIsRealView] = useState(false);
   const [surfaceMaterial, setSurfaceMaterial] = useState('concrete');
   const [viewMode, setViewMode] = useState<'realistic' | 'wireframe' | 'xray'>(

@@ -15,7 +15,6 @@ import { HistoryConversation } from '@/types/misc';
 import { ConversationCard } from '@/components/history/ConversationCard';
 import { VisualCard } from '@/components/history/VisualCard';
 import { RenameDialogDrawer } from '@/components/history/RenameDialogDrawer';
-import { useMode } from '@/contexts/ModeContext';
 
 export function HistoryView() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -28,7 +27,6 @@ export function HistoryView() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { mode } = useMode();
 
   const handleOpenChange = (open: boolean) => {
     setOpen(open);
@@ -38,7 +36,7 @@ export function HistoryView() {
   };
 
   const conversationQuery = useQuery<HistoryConversation[]>({
-    queryKey: ['conversations', mode],
+    queryKey: ['conversations'],
     enabled: !!user,
     queryFn: async () => {
       const { data: conversationsData, error: conversationsError } =
@@ -48,7 +46,6 @@ export function HistoryView() {
             `*, first_message:messages(content), messagesCount:messages(count)`,
           )
           .eq('user_id', user?.id ?? '')
-          .eq('mode', mode)
           .order('updated_at', { ascending: false })
           .order('created_at', { ascending: false })
           .limit(1, { referencedTable: 'first_message' });
@@ -114,13 +111,10 @@ export function HistoryView() {
         });
     },
     onMutate: async (conversationId) => {
-      await queryClient.cancelQueries({ queryKey: ['conversations', mode] });
-      const previousConversations = queryClient.getQueryData([
-        'conversations',
-        mode,
-      ]);
+      await queryClient.cancelQueries({ queryKey: ['conversations'] });
+      const previousConversations = queryClient.getQueryData(['conversations']);
       queryClient.setQueryData(
-        ['conversations', mode],
+        ['conversations'],
         (old: HistoryConversation[] | undefined) =>
           old?.filter((conv) => conv.id !== conversationId) ?? [],
       );
@@ -136,7 +130,7 @@ export function HistoryView() {
     onError: (error: unknown, _conversationId: string, context) => {
       console.error('Error deleting conversation:', error);
       queryClient.setQueryData(
-        ['conversations', mode],
+        ['conversations'],
         context?.previousConversations,
       );
       toast({
@@ -163,13 +157,10 @@ export function HistoryView() {
       if (error) throw error;
     },
     onMutate: async ({ conversationId, newTitle }) => {
-      await queryClient.cancelQueries({ queryKey: ['conversations', mode] });
-      const previousConversations = queryClient.getQueryData([
-        'conversations',
-        mode,
-      ]);
+      await queryClient.cancelQueries({ queryKey: ['conversations'] });
+      const previousConversations = queryClient.getQueryData(['conversations']);
       queryClient.setQueryData(
-        ['conversations', mode],
+        ['conversations'],
         (old: HistoryConversation[] | undefined) =>
           old?.map((conv) =>
             conv.id === conversationId ? { ...conv, title: newTitle } : conv,
@@ -189,7 +180,7 @@ export function HistoryView() {
     onError: (error: unknown, _variables, context) => {
       console.error('Error renaming conversation:', error);
       queryClient.setQueryData(
-        ['conversations', mode],
+        ['conversations'],
         context?.previousConversations,
       );
       toast({
