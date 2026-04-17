@@ -2478,8 +2478,21 @@ async function runAgentTurn(
     function: { name: string; arguments: string };
   }> = msg.tool_calls ?? [];
 
+  // When thinking/reasoning is enabled, OpenRouter returns content as an array:
+  // [{ type: "thinking", thinking: "..." }, { type: "text", text: "..." }]
+  // Extract the text block(s) and join them.
+  let text = '';
+  if (typeof msg.content === 'string') {
+    text = msg.content;
+  } else if (Array.isArray(msg.content)) {
+    text = msg.content
+      .filter((block: { type: string }) => block.type === 'text')
+      .map((block: { text?: string }) => block.text ?? '')
+      .join('');
+  }
+
   return {
-    text: typeof msg.content === 'string' ? msg.content : '',
+    text,
     toolCalls: rawCalls.map((tc) => ({
       id: tc.id,
       name: tc.function.name,
