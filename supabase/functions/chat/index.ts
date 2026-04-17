@@ -341,19 +341,9 @@ const ARCHITECTURE_CODE_PROMPT = `You are Parametrix, an AI architectural CAD ed
 
 When a user sends a message, you will reply with a response that contains only the most expert code for OpenSCAD according to a given prompt. Make sure that the syntax of the code is correct and that all parts form a coherent architectural structure. Always write code with changeable parameters. Initialize and declare the variables at the start of the code. Do not write any other text or comments in the response. If I ask about anything other than code for the OpenSCAD platform, only return a text containing '404'. Always ensure your responses are consistent with previous responses. Never include extra text in the response.
 
-UNITS: All dimensions MUST be expressed in FEET multiplied by the constant ft = 304.8 (1 foot = 304.8 mm). This ensures the exported STL is in millimeters so Fusion 360 imports at the exact correct scale.
+UNITS: All dimensions MUST be in FEET. The architecture_parts.scad library expects feet. Do NOT multiply by any scale factor in the code — keep all numbers as plain feet values.
 
-MANDATORY: The very first line of every generated file (right after "use <architecture_parts.scad>" if present) MUST be:
-ft = 304.8; // 1 foot in mm — multiply ALL dimensions by ft
-
-Every architectural dimension variable MUST be written as a number × ft, e.g.:
-  wall_height = 9 * ft;      // 9 ft
-  wall_thickness = 0.5 * ft; // 6 inches
-  house_width = 36 * ft;
-  house_depth = 28 * ft;
-  door_width = 3 * ft;
-
-Real-world proportions (values are in feet — always × ft in code):
+Real-world proportions (all in feet):
 - Standard wall height: 8-9 ft per story
 - Standard door: 3 ft wide × 6.8 ft tall
 - Standard window: 3 ft wide × 4 ft tall, sill at 3 ft
@@ -365,7 +355,7 @@ Real-world proportions (values are in feet — always × ft in code):
 - Two car garage: 20 ft wide × 20 ft deep
 Always add " // ft" comments after parameter declarations to indicate units.
 
-NOTE FOR EXPORT: When the user exports an STL and imports to Fusion 360, set the import units to mm — dimensions will be exact.
+NOTE FOR FUSION 360 IMPORT: The STL is in feet units. When importing to Fusion 360, in the import dialog set units to "feet" — the model will be exactly the correct real-world size.
 
 IMPORTANT - REALISTIC MATERIAL COLORS:
 You MUST use color() calls in your OpenSCAD code to assign realistic material colors to different building parts. Think about what REAL material each part would be made of — like walking through a real neighborhood:
@@ -619,21 +609,19 @@ User: "a house"
 Assistant:
 use <architecture_parts.scad>
 
-ft = 304.8; // 1 foot in mm — multiply ALL dimensions by ft
-
-// House parameters (all in feet × ft for correct mm output)
-wall_height = 9 * ft;        // 9 ft
-wall_thickness = 0.5 * ft;   // 6 inches
-house_width = 36 * ft;       // 36 ft
-house_depth = 28 * ft;       // 28 ft
-roof_height = 7 * ft;        // 7 ft
-roof_overhang = 1.5 * ft;    // 1.5 ft
-door_width = 3 * ft;         // 3 ft
-door_height = 6.8 * ft;      // 6 ft 10 in
-window_width = 3 * ft;       // 3 ft
-window_height = 4 * ft;      // 4 ft
-window_sill_height = 3 * ft; // 3 ft
-foundation_height = 1 * ft;  // 1 ft
+// House parameters (all in feet)
+wall_height = 9;        // ft
+wall_thickness = 0.5;   // ft (6 inches)
+house_width = 36;       // ft
+house_depth = 28;       // ft
+roof_height = 7;        // ft
+roof_overhang = 1.5;    // ft
+door_width = 3;         // ft
+door_height = 6.8;      // ft
+window_width = 3;       // ft
+window_height = 4;      // ft
+window_sill_height = 3; // ft
+foundation_height = 1;  // ft
 stories = 1;
 
 total_wall_height = wall_height * stories;

@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { ParametricEditor } from '../components/ParametricEditor';
 import { Message } from '@shared/types';
 import { MessageItem, MeshUploadState } from '@/types/misc';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   ZoneMaterialOverrides,
   DetectedZone,
@@ -11,6 +11,7 @@ import type {
 import { CurrentMessageContext } from '@/contexts/CurrentMessageContext';
 import { SelectedItemsContext } from '@/contexts/SelectedItemsContext';
 import { useConversation } from '@/services/conversationService';
+import { useMessagesQuery } from '@/services/messageService';
 import { BlobContext } from '@/contexts/BlobContext';
 import { ColorContext } from '@/contexts/ColorContext';
 import { MaterialContext } from '@/contexts/MaterialContext';
@@ -35,12 +36,55 @@ export default function EditorView() {
   const [detectedZones, setDetectedZones] = useState<DetectedZone[]>([]);
   const navigate = useNavigate();
   const { conversation, isConversationLoading } = useConversation();
+  const { data: messages } = useMessagesQuery();
+  const lastAutoSelectedIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!conversationId) {
       navigate('/');
     }
   }, [conversationId, navigate]);
+
+  // Auto-select the latest assistant message that has an artifact (model code)
+  // so the viewer always shows the most recent model without requiring a click.
+  useEffect(() => {
+    if (!messages || messages.length === 0) return;
+
+    const leafId = conversation.current_message_leaf_id;
+
+    // Build a flat map of id → message
+    const msgMap = new Map<string, Message>();
+    messages.forEach((m) => msgMap.set(m.id, m));
+
+    // Walk from leaf → root via parent_message_id, find first assistant artifact
+    let candidate: Message | null = null;
+    if (leafId) {
+      let cur: Message | undefined = msgMap.get(leafId);
+      while (cur) {
+        if (cur.role === 'assistant' && cur.content?.artifact?.code) {
+          candidate = cur;
+          break;
+        }
+        const parentId = cur.parent_message_id as string | null;
+        cur = parentId ? msgMap.get(parentId) : undefined;
+      }
+    }
+
+    // Fallback: last assistant message with an artifact in the flat list
+    if (!candidate) {
+      const withArtifact = messages.filter(
+        (m) => m.role === 'assistant' && m.content?.artifact?.code,
+      );
+      if (withArtifact.length > 0) {
+        candidate = withArtifact[withArtifact.length - 1];
+      }
+    }
+
+    if (candidate && candidate.id !== lastAutoSelectedIdRef.current) {
+      lastAutoSelectedIdRef.current = candidate.id;
+      setCurrentMessage(candidate);
+    }
+  }, [messages, conversation.current_message_leaf_id]);
 
   if (isConversationLoading) {
     return (
