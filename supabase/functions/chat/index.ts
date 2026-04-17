@@ -121,6 +121,385 @@ function markToolAsError(content: Content, toolId: string): Content {
   };
 }
 
+// ── parseScadParams ───────────────────────────────────────────────────────────
+// Extract key architectural dimensions from generated OpenSCAD code so we can
+// auto-build the full drawing set without a second LLM call.
+
+interface ScadParams {
+  houseWidth: number;
+  houseDepth: number;
+  wallHeight: number;
+  wallThickness: number;
+  stories: number;
+  roofHeight: number;
+  hasGarage: boolean;
+  hasPorch: boolean;
+  doorWidth: number;
+  doorHeight: number;
+  windowWidth: number;
+  windowHeight: number;
+  windowSill: number;
+}
+
+function parseScadParams(code: string): ScadParams {
+  function num(pattern: RegExp, fallback: number): number {
+    const m = code.match(pattern);
+    return m ? parseFloat(m[1]) : fallback;
+  }
+  return {
+    houseWidth: num(/house_width\s*=\s*([\d.]+)/, 36),
+    houseDepth: num(/house_depth\s*=\s*([\d.]+)/, 28),
+    wallHeight: num(/wall_height\s*=\s*([\d.]+)/, 9),
+    wallThickness: num(/wall_thickness\s*=\s*([\d.]+)/, 0.5),
+    stories: num(/stories\s*=\s*([\d.]+)/, 1),
+    roofHeight: num(/roof_height\s*=\s*([\d.]+)/, 5),
+    hasGarage: /garage/i.test(code),
+    hasPorch: /porch/i.test(code),
+    doorWidth: num(/door_width\s*=\s*([\d.]+)/, 3),
+    doorHeight: num(/door_height\s*=\s*([\d.]+)/, 6.8),
+    windowWidth: num(/window_width\s*=\s*([\d.]+)/, 3),
+    windowHeight: num(/window_height\s*=\s*([\d.]+)/, 4),
+    windowSill: num(/window_sill_height\s*=\s*([\d.]+)/, 3),
+  };
+}
+
+// ── autoGenerateAllDrawings ───────────────────────────────────────────────────
+// Calls all six generator functions in parallel and returns a partial Content
+// object with every drawing populated.  Each generator is wrapped in a
+// try/catch so a single failure doesn't abort the whole set.
+
+async function autoGenerateAllDrawings(
+  code: string,
+  title: string,
+): Promise<Partial<Content>> {
+  const p = parseScadParams(code);
+  const W = p.houseWidth;
+  const D = p.houseDepth;
+  const wh = p.wallHeight;
+  const stories = Math.max(1, Math.round(p.stories));
+
+  // ── Floor plan ─────────────────────────────────────────────────────────────
+  let floorPlan: string | undefined;
+  try {
+    // Build a sensible default room layout based on house dimensions.
+    const livingW = Math.round(W * 0.5);
+    const kitchenW = W - livingW;
+    const bedroomDepth = Math.round(D * 0.45);
+    const livingDepth = D - bedroomDepth;
+    const bed1W = Math.round(W * 0.35);
+    const bed2W = Math.round(W * 0.3);
+    const bathW = W - bed1W - bed2W;
+
+    floorPlan = generateFloorPlanSVG({
+      title,
+      totalWidth: W,
+      totalDepth: D,
+      wallThickness: p.wallThickness,
+      showDimensions: true,
+      showLabels: true,
+      showSqFt: true,
+      rooms: [
+        {
+          name: 'Living Room',
+          x: 0,
+          y: bedroomDepth,
+          width: livingW,
+          depth: livingDepth,
+          doors: [{ wall: 'south', position: 1, width: p.doorWidth }],
+          windows: [
+            {
+              wall: 'south',
+              position: livingW / 2 - p.windowWidth / 2,
+              width: p.windowWidth,
+            },
+          ],
+        },
+        {
+          name: 'Kitchen',
+          x: livingW,
+          y: bedroomDepth,
+          width: kitchenW,
+          depth: livingDepth,
+          doors: [{ wall: 'west', position: 1, width: p.doorWidth }],
+          windows: [
+            {
+              wall: 'north',
+              position: kitchenW / 2 - p.windowWidth / 2,
+              width: p.windowWidth,
+            },
+          ],
+        },
+        {
+          name: 'Bedroom 1',
+          x: 0,
+          y: 0,
+          width: bed1W,
+          depth: bedroomDepth,
+          doors: [{ wall: 'east', position: 1, width: p.doorWidth }],
+          windows: [
+            {
+              wall: 'south',
+              position: bed1W / 2 - p.windowWidth / 2,
+              width: p.windowWidth,
+            },
+          ],
+        },
+        {
+          name: 'Bedroom 2',
+          x: bed1W,
+          y: 0,
+          width: bed2W,
+          depth: bedroomDepth,
+          doors: [{ wall: 'east', position: 1, width: p.doorWidth }],
+          windows: [
+            {
+              wall: 'south',
+              position: bed2W / 2 - p.windowWidth / 2,
+              width: p.windowWidth,
+            },
+          ],
+        },
+        {
+          name: 'Bathroom',
+          x: bed1W + bed2W,
+          y: 0,
+          width: bathW,
+          depth: bedroomDepth,
+          doors: [{ wall: 'west', position: 1, width: p.doorWidth }],
+          windows: [],
+        },
+      ],
+    });
+  } catch (err) {
+    console.error('autoGenerateAllDrawings: floor plan failed', err);
+  }
+
+  // ── Elevations ─────────────────────────────────────────────────────────────
+  const elevations: Content['elevations'] = [];
+  const storyDefs = Array.from({ length: stories }, (_, i) => ({
+    height: wh,
+    label:
+      stories > 1
+        ? `${i + 1}${i === 0 ? 'st' : i === 1 ? 'nd' : 'rd'} Floor`
+        : '1st Floor',
+  }));
+
+  type FacadeTuple = [import('./elevationGenerator.ts').Facade, string, number];
+  const facades: FacadeTuple[] = [
+    ['south', 'South Elevation', W],
+    ['north', 'North Elevation', W],
+    ['east', 'East Elevation', D],
+    ['west', 'West Elevation', D],
+  ];
+
+  for (const [facade, facadeTitle, facadeWidth] of facades) {
+    try {
+      // Place 2 evenly-spaced windows per story on each facade
+      const openings: import('./elevationGenerator.ts').ElevationOpening[] = [];
+      const spacing = facadeWidth / 3;
+      for (let s = 0; s < stories; s++) {
+        openings.push(
+          {
+            type: 'window',
+            x: spacing - p.windowWidth / 2,
+            width: p.windowWidth,
+            height: p.windowHeight,
+            sill: p.windowSill,
+            storyIndex: s,
+            style: 'double-hung',
+          },
+          {
+            type: 'window',
+            x: spacing * 2 - p.windowWidth / 2,
+            width: p.windowWidth,
+            height: p.windowHeight,
+            sill: p.windowSill,
+            storyIndex: s,
+            style: 'double-hung',
+          },
+        );
+      }
+      // Front (south) facade gets a door
+      if (facade === 'south') {
+        openings.push({
+          type: 'door',
+          x: facadeWidth / 2 - p.doorWidth / 2,
+          width: p.doorWidth,
+          height: p.doorHeight,
+          sill: 0,
+          storyIndex: 0,
+        });
+      }
+      const svg = generateElevationSVG({
+        title: facadeTitle,
+        facade,
+        width: facadeWidth,
+        stories: storyDefs,
+        openings,
+        roof: {
+          type: 'gable',
+          pitch: 6,
+          overhang: 1,
+          showGableEnd: facade === 'east' || facade === 'west',
+        },
+        siding: 'wood-lap',
+        showDimensions: true,
+        showLabels: true,
+        projectName: title,
+      });
+      elevations.push({ facade, title: facadeTitle, svg });
+    } catch (err) {
+      console.error('autoGenerateAllDrawings: elevation failed', facade, err);
+    }
+  }
+
+  // ── Section (longitudinal A-A) ─────────────────────────────────────────────
+  const sections: Content['sections'] = [];
+  try {
+    const svg = generateSectionSVG({
+      title: 'Section A-A (Longitudinal)',
+      direction: 'longitudinal',
+      cutLineLabel: 'A-A',
+      width: W,
+      stories: storyDefs.map((s) => ({ height: s.height })),
+      rooms: [
+        { name: 'Living Room', x: 0, width: W / 2, storyIndex: 0 },
+        { name: 'Bedroom', x: W / 2, width: W / 2, storyIndex: 0 },
+      ],
+      roof: { framing: 'rafters', pitch: 6, overhang: 1 },
+      foundation: { type: 'slab', footingWidth: 1.5, footingDepth: 1 },
+      showDimensions: true,
+      showLabels: true,
+      showMaterialCallouts: true,
+      projectName: title,
+    });
+    sections.push({
+      cutLabel: 'A-A',
+      title: 'Section A-A (Longitudinal)',
+      direction: 'longitudinal',
+      svg,
+    });
+  } catch (err) {
+    console.error('autoGenerateAllDrawings: section failed', err);
+  }
+
+  // ── Site plan ──────────────────────────────────────────────────────────────
+  let sitePlan: string | undefined;
+  try {
+    const frontSetback = 25;
+    const rearSetback = 20;
+    const sideSetback = 10;
+    const lotWidth = W + sideSetback * 2;
+    const lotDepth = D + frontSetback + rearSetback;
+    sitePlan = generateSitePlanSVG({
+      title: `${title} — Site Plan`,
+      lotWidth,
+      lotDepth,
+      buildingWidth: W,
+      buildingDepth: D,
+      buildingOffsetX: sideSetback,
+      buildingOffsetY: frontSetback,
+      frontSetback,
+      rearSetback,
+      sideSetbackLeft: sideSetback,
+      sideSetbackRight: sideSetback,
+      north: 'up',
+      projectName: title,
+    });
+  } catch (err) {
+    console.error('autoGenerateAllDrawings: site plan failed', err);
+  }
+
+  // ── Foundation plan ────────────────────────────────────────────────────────
+  let foundationPlan: string | undefined;
+  try {
+    const wt = p.wallThickness;
+    foundationPlan = generateFoundationPlanSVG({
+      title: `${title} — Foundation Plan`,
+      totalWidth: W,
+      totalDepth: D,
+      foundationType: 'slab',
+      walls: [
+        // Perimeter
+        { x: 0, y: 0, length: W, orientation: 'horizontal', thickness: wt },
+        {
+          x: 0,
+          y: D - wt,
+          length: W,
+          orientation: 'horizontal',
+          thickness: wt,
+        },
+        { x: 0, y: 0, length: D, orientation: 'vertical', thickness: wt },
+        { x: W - wt, y: 0, length: D, orientation: 'vertical', thickness: wt },
+        // Interior bearing wall (longitudinal center)
+        {
+          x: 0,
+          y: D / 2 - wt / 2,
+          length: W,
+          orientation: 'horizontal',
+          thickness: wt,
+        },
+      ],
+      projectName: title,
+    });
+  } catch (err) {
+    console.error('autoGenerateAllDrawings: foundation plan failed', err);
+  }
+
+  // ── Detail (typical wall section) ─────────────────────────────────────────
+  const details: Content['details'] = [];
+  try {
+    const svg = generateDetailSVG({
+      title: 'Typical Exterior Wall Section',
+      kind: 'wall-section',
+      layers: [
+        {
+          label: 'Asphalt Shingles',
+          thickness: 0.375,
+          pattern: 'asphalt-shingles',
+        },
+        {
+          label: '7/16" OSB Sheathing',
+          thickness: 0.4375,
+          pattern: 'sheathing',
+        },
+        {
+          label: '2×6 Stud @ 16" o.c. w/ R-21 Batt Insul.',
+          thickness: 5.5,
+          pattern: 'wood-stud',
+        },
+        { label: '½" Gypsum Board', thickness: 0.5, pattern: 'gypsum' },
+        {
+          label: '3½" Batt Insulation',
+          thickness: 3.5,
+          pattern: 'insulation-batt',
+        },
+        { label: 'Vapor Barrier', thickness: 0.1, pattern: 'air-barrier' },
+        { label: '4" Concrete Slab', thickness: 4, pattern: 'concrete' },
+        { label: 'Gravel Base', thickness: 4, pattern: 'gravel' },
+      ],
+      projectName: title,
+      calloutLabel: '1 / A-401',
+    });
+    details.push({
+      kind: 'wall-section',
+      title: 'Typical Exterior Wall Section',
+      svg,
+    });
+  } catch (err) {
+    console.error('autoGenerateAllDrawings: detail failed', err);
+  }
+
+  const result: Partial<Content> = {};
+  if (floorPlan) result.floorPlan = floorPlan;
+  if (elevations.length) result.elevations = elevations;
+  if (sections.length) result.sections = sections;
+  if (sitePlan) result.sitePlan = sitePlan;
+  if (foundationPlan) result.foundationPlan = foundationPlan;
+  if (details.length) result.details = details;
+  return result;
+}
+
 // Anthropic block types for type safety
 interface AnthropicTextBlock {
   type: 'text';
@@ -2536,7 +2915,15 @@ Deno.serve(async (req) => {
                     parameters: parseParameters(code),
                   },
                 };
+                // Stream 3D model first so the viewer shows immediately
                 streamMessage(controller, { ...newMessageData, content });
+
+                // Auto-generate all 7 architectural drawings in one pass
+                const drawings = await autoGenerateAllDrawings(code, title);
+                if (Object.keys(drawings).length > 0) {
+                  content = { ...content, ...drawings };
+                  streamMessage(controller, { ...newMessageData, content });
+                }
               }
             } else if (tc.name === 'apply_parameter_changes') {
               const { updates } = parsed as {
