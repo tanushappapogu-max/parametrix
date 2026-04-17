@@ -359,7 +359,7 @@ export function ThreeScene({ geometry, componentGeometries }: ThreeSceneProps) {
           toneMappingExposure: useArchLighting ? 1.2 : 1.0,
         }}
       >
-        {/* Background: sky blue for real view, dark for engineering */}
+        {/* Background: sky blue for real (rendered) view, dark for wireframe */}
         <color
           attach="background"
           args={[

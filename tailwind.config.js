@@ -31,7 +31,7 @@ export default {
         'adam-bg-secondary-dark': '#000000',
         'adam-bg-light': '#111111',
         'adam-bg-secondary-light': '#1A1A1A',
-        'adam-blue': '#00A6FF',
+        'adam-blue': '#C77DFF',
         'adam-text-primary': '#F5F5F5',
         'adam-text-secondary': '#A3A3A3',
         'adam-text-tertiary': '#737373',

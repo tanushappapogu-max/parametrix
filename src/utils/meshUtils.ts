@@ -95,9 +95,9 @@ async function renderMultipleAngles(
   // Clone geometry to avoid disposing the original
   const geometryClone = geometry.clone();
 
-  // Add mesh with the ADAM blue color
+  // Add mesh with the Parametrix purple accent color
   const material = new THREE.MeshStandardMaterial({
-    color: 0x00a6ff,
+    color: 0xc77dff,
     metalness: 0.3,
     roughness: 0.5,
   });
