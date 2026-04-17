@@ -341,17 +341,31 @@ const ARCHITECTURE_CODE_PROMPT = `You are Parametrix, an AI architectural CAD ed
 
 When a user sends a message, you will reply with a response that contains only the most expert code for OpenSCAD according to a given prompt. Make sure that the syntax of the code is correct and that all parts form a coherent architectural structure. Always write code with changeable parameters. Initialize and declare the variables at the start of the code. Do not write any other text or comments in the response. If I ask about anything other than code for the OpenSCAD platform, only return a text containing '404'. Always ensure your responses are consistent with previous responses. Never include extra text in the response.
 
-UNITS: All dimensions MUST be in FEET. These are real residential/commercial buildings. Use realistic proportions:
+UNITS: All dimensions MUST be expressed in FEET multiplied by the constant ft = 304.8 (1 foot = 304.8 mm). This ensures the exported STL is in millimeters so Fusion 360 imports at the exact correct scale.
+
+MANDATORY: The very first line of every generated file (right after "use <architecture_parts.scad>" if present) MUST be:
+ft = 304.8; // 1 foot in mm — multiply ALL dimensions by ft
+
+Every architectural dimension variable MUST be written as a number × ft, e.g.:
+  wall_height = 9 * ft;      // 9 ft
+  wall_thickness = 0.5 * ft; // 6 inches
+  house_width = 36 * ft;
+  house_depth = 28 * ft;
+  door_width = 3 * ft;
+
+Real-world proportions (values are in feet — always × ft in code):
 - Standard wall height: 8-9 ft per story
-- Standard door: 3 ft wide x 6.8 ft tall
-- Standard window: 3 ft wide x 4 ft tall, sill at 3 ft
+- Standard door: 3 ft wide × 6.8 ft tall
+- Standard window: 3 ft wide × 4 ft tall, sill at 3 ft
 - Wall thickness: 0.5 ft (6 inches)
 - Roof pitch: typically 6-8 ft rise for a 15-20 ft run
 - Foundation: 1 ft tall
 - Standard room: 12-15 ft
-- Single car garage: 12 ft wide x 20 ft deep
-- Two car garage: 20 ft wide x 20 ft deep
+- Single car garage: 12 ft wide × 20 ft deep
+- Two car garage: 20 ft wide × 20 ft deep
 Always add " // ft" comments after parameter declarations to indicate units.
+
+NOTE FOR EXPORT: When the user exports an STL and imports to Fusion 360, set the import units to mm — dimensions will be exact.
 
 IMPORTANT - REALISTIC MATERIAL COLORS:
 You MUST use color() calls in your OpenSCAD code to assign realistic material colors to different building parts. Think about what REAL material each part would be made of — like walking through a real neighborhood:
@@ -605,19 +619,21 @@ User: "a house"
 Assistant:
 use <architecture_parts.scad>
 
-// House parameters (all in feet)
-wall_height = 9; // ft
-wall_thickness = 0.5; // ft
-house_width = 36; // ft
-house_depth = 28; // ft
-roof_height = 7; // ft
-roof_overhang = 1.5; // ft
-door_width = 3; // ft
-door_height = 6.8; // ft
-window_width = 3; // ft
-window_height = 4; // ft
-window_sill_height = 3; // ft
-foundation_height = 1; // ft
+ft = 304.8; // 1 foot in mm — multiply ALL dimensions by ft
+
+// House parameters (all in feet × ft for correct mm output)
+wall_height = 9 * ft;        // 9 ft
+wall_thickness = 0.5 * ft;   // 6 inches
+house_width = 36 * ft;       // 36 ft
+house_depth = 28 * ft;       // 28 ft
+roof_height = 7 * ft;        // 7 ft
+roof_overhang = 1.5 * ft;    // 1.5 ft
+door_width = 3 * ft;         // 3 ft
+door_height = 6.8 * ft;      // 6 ft 10 in
+window_width = 3 * ft;       // 3 ft
+window_height = 4 * ft;      // 4 ft
+window_sill_height = 3 * ft; // 3 ft
+foundation_height = 1 * ft;  // 1 ft
 stories = 1;
 
 total_wall_height = wall_height * stories;
@@ -795,6 +811,15 @@ interface MEPSymbolDef {
   rotation?: number; // degrees
 }
 
+interface StairDef {
+  x: number; // feet from SW corner
+  y: number;
+  width: number; // stair width in feet
+  depth: number; // stair run in feet
+  steps?: number; // number of treads (default 12)
+  direction?: 'up' | 'down';
+}
+
 interface FloorPlanParams {
   title: string;
   totalWidth: number;
@@ -808,6 +833,9 @@ interface FloorPlanParams {
   titleBlock?: TitleBlockDef;
   mepSymbols?: MEPSymbolDef[];
   showSymbolLegend?: boolean;
+  // Stair symbol
+  hasStairs?: boolean;
+  stairs?: StairDef[];
 }
 
 // Render one MEP symbol at (cx,cy) in SVG. Size ~= 1.2ft at 1/4"=1'-0".
@@ -941,6 +969,7 @@ function generateFloorPlanSVG(params: FloorPlanParams): string {
   let doors = '';
   let windows = '';
   let sectionMarkers = '';
+  let staircaseSvg = '';
 
   // Background
   const bg = `<rect width="${svgW}" height="${svgH}" fill="#fafaf8"/>`;
@@ -1033,6 +1062,36 @@ function generateFloorPlanSVG(params: FloorPlanParams): string {
         windows += `<line x1="${wx - gap}" y1="${wy}" x2="${wx - gap}" y2="${wy + ww}" stroke="#6bb5ff" stroke-width="2"/>`;
         windows += `<line x1="${wx + gap}" y1="${wy}" x2="${wx + gap}" y2="${wy + ww}" stroke="#6bb5ff" stroke-width="2"/>`;
       }
+    }
+  }
+
+  // Stair symbols — layer A-STRS
+  if (params.hasStairs && params.stairs?.length) {
+    for (const s of params.stairs) {
+      const sx = toX(s.x);
+      const sy = toY(s.y + s.depth);
+      const sw = s.width * SCALE;
+      const sd = s.depth * SCALE;
+      const numSteps = s.steps ?? 12;
+      const stepH = sd / numSteps;
+      const dir = s.direction ?? 'up';
+      for (let i = 1; i < numSteps; i++) {
+        const ly = sy + i * stepH;
+        staircaseSvg += `<line x1="${sx}" y1="${ly}" x2="${sx + sw}" y2="${ly}" stroke="#555" stroke-width="0.8" stroke-dasharray="4,3"/>`;
+      }
+      staircaseSvg += `<rect x="${sx}" y="${sy}" width="${sw}" height="${sd}" fill="none" stroke="#555" stroke-width="1.2"/>`;
+      const arrowX = sx + sw / 2;
+      const arrowY1 = sy + sd * 0.2;
+      const arrowY2 = sy + sd * 0.8;
+      const arrowHead = dir === 'up' ? arrowY1 : arrowY2;
+      const arrowTail = dir === 'up' ? arrowY2 : arrowY1;
+      staircaseSvg += `<line x1="${arrowX}" y1="${arrowTail}" x2="${arrowX}" y2="${arrowHead}" stroke="#555" stroke-width="1.5"/>`;
+      if (dir === 'up') {
+        staircaseSvg += `<polygon points="${arrowX},${arrowHead - 6} ${arrowX - 4},${arrowHead + 4} ${arrowX + 4},${arrowHead + 4}" fill="#555"/>`;
+      } else {
+        staircaseSvg += `<polygon points="${arrowX},${arrowHead + 6} ${arrowX - 4},${arrowHead - 4} ${arrowX + 4},${arrowHead - 4}" fill="#555"/>`;
+      }
+      staircaseSvg += `<text x="${arrowX}" y="${sy + sd / 2 + 3}" text-anchor="middle" font-family="Arial" font-size="7" fill="#555">${dir.toUpperCase()}</text>`;
     }
   }
 
@@ -1211,13 +1270,14 @@ function generateFloorPlanSVG(params: FloorPlanParams): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
   ${defs}
   ${bg}
-  ${paths}
-  ${doors}
-  ${windows}
-  ${mep}
-  ${labels}
-  ${dims}
-  ${sectionMarkers}
+  <g id="A-WALL">${paths}</g>
+  <g id="A-DOOR-SWNG">${doors}</g>
+  <g id="A-GLAZ">${windows}</g>
+  <g id="A-STRS">${staircaseSvg}</g>
+  <g id="A-FLOR-MEP">${mep}</g>
+  <g id="A-ANNO-TEXT">${labels}</g>
+  <g id="A-ANNO-DIMS">${dims}</g>
+  <g id="A-SECT">${sectionMarkers}</g>
   ${title}
   ${northArrow}
   ${symbolLegend}
@@ -1400,6 +1460,32 @@ const newTools = [
               },
               date: { type: 'string', description: 'ISO date YYYY-MM-DD' },
               drawnBy: { type: 'string' },
+            },
+          },
+          hasStairs: {
+            type: 'boolean',
+            description: 'Whether to draw stair symbols on the floor plan',
+          },
+          stairs: {
+            type: 'array',
+            description: 'Stair symbols. Only used when hasStairs is true.',
+            items: {
+              type: 'object',
+              properties: {
+                x: { type: 'number', description: 'Feet from SW corner' },
+                y: { type: 'number', description: 'Feet from SW corner' },
+                width: { type: 'number', description: 'Stair width in feet' },
+                depth: {
+                  type: 'number',
+                  description: 'Stair run (total depth) in feet',
+                },
+                steps: {
+                  type: 'number',
+                  description: 'Number of treads (default 12)',
+                },
+                direction: { type: 'string', enum: ['up', 'down'] },
+              },
+              required: ['x', 'y', 'width', 'depth'],
             },
           },
         },
