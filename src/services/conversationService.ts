@@ -145,7 +145,7 @@ export async function generateConversationTitle(
   }
 
   if (!response.ok) {
-    throw new Error(`Failed to generate title: ${response.statusText}`);
+    return 'New Conversation';
   }
 
   const data = await response.json();
