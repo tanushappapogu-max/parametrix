@@ -68,6 +68,15 @@ export interface MEPSymbolDef {
   rotation?: number;
 }
 
+export interface StairDef {
+  x: number; // feet from SW corner
+  y: number;
+  width: number; // stair width in feet
+  depth: number; // stair run in feet
+  steps?: number; // number of treads (default 12)
+  direction?: 'up' | 'down'; // direction arrow label
+}
+
 export interface FloorPlanParams {
   title: string;
   totalWidth: number;
@@ -81,6 +90,9 @@ export interface FloorPlanParams {
   titleBlock?: TitleBlockDef;
   mepSymbols?: MEPSymbolDef[];
   showSymbolLegend?: boolean;
+  // Stair symbol
+  hasStairs?: boolean;
+  stairs?: StairDef[];
 }
 
 export function renderMEPSymbol(
@@ -213,6 +225,7 @@ export function generateFloorPlanSVG(params: FloorPlanParams): string {
   let doors = '';
   let windows = '';
   let sectionMarkers = '';
+  let stairs = '';
 
   const bg = `<rect width="${svgW}" height="${svgH}" fill="#fafaf8"/>`;
   paths += `<rect x="${toX(0)}" y="${toY(params.totalDepth)}" width="${params.totalWidth * SCALE}" height="${params.totalDepth * SCALE}" fill="url(#hatch-walls)" stroke="#1a1a1a" stroke-width="2.5"/>`;
@@ -292,6 +305,40 @@ export function generateFloorPlanSVG(params: FloorPlanParams): string {
         windows += `<line x1="${wx - gap}" y1="${wy}" x2="${wx - gap}" y2="${wy + ww}" stroke="#6bb5ff" stroke-width="2"/>`;
         windows += `<line x1="${wx + gap}" y1="${wy}" x2="${wx + gap}" y2="${wy + ww}" stroke="#6bb5ff" stroke-width="2"/>`;
       }
+    }
+  }
+
+  // Stair symbols — layer A-STRS
+  if (params.hasStairs && params.stairs?.length) {
+    for (const s of params.stairs) {
+      const sx = toX(s.x);
+      const sy = toY(s.y + s.depth); // top-left in SVG coords
+      const sw = s.width * SCALE;
+      const sd = s.depth * SCALE;
+      const numSteps = s.steps ?? 12;
+      const stepH = sd / numSteps;
+      const dir = s.direction ?? 'up';
+      // Dashed step lines
+      for (let i = 1; i < numSteps; i++) {
+        const ly = sy + i * stepH;
+        stairs += `<line x1="${sx}" y1="${ly}" x2="${sx + sw}" y2="${ly}" stroke="#555" stroke-width="0.8" stroke-dasharray="4,3"/>`;
+      }
+      // Boundary rectangle
+      stairs += `<rect x="${sx}" y="${sy}" width="${sw}" height="${sd}" fill="none" stroke="#555" stroke-width="1.2"/>`;
+      // Direction arrow (vertical center)
+      const arrowX = sx + sw / 2;
+      const arrowY1 = sy + sd * 0.2;
+      const arrowY2 = sy + sd * 0.8;
+      const arrowHead = dir === 'up' ? arrowY1 : arrowY2;
+      const arrowTail = dir === 'up' ? arrowY2 : arrowY1;
+      stairs += `<line x1="${arrowX}" y1="${arrowTail}" x2="${arrowX}" y2="${arrowHead}" stroke="#555" stroke-width="1.5"/>`;
+      if (dir === 'up') {
+        stairs += `<polygon points="${arrowX},${arrowHead - 6} ${arrowX - 4},${arrowHead + 4} ${arrowX + 4},${arrowHead + 4}" fill="#555"/>`;
+      } else {
+        stairs += `<polygon points="${arrowX},${arrowHead + 6} ${arrowX - 4},${arrowHead - 4} ${arrowX + 4},${arrowHead - 4}" fill="#555"/>`;
+      }
+      // Label
+      stairs += `<text x="${arrowX}" y="${sy + sd / 2 + 3}" text-anchor="middle" font-family="Arial" font-size="7" fill="#555">${dir.toUpperCase()}</text>`;
     }
   }
 
@@ -448,13 +495,14 @@ export function generateFloorPlanSVG(params: FloorPlanParams): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
   ${defs}
   ${bg}
-  ${paths}
-  ${doors}
-  ${windows}
-  ${mep}
-  ${labels}
-  ${dims}
-  ${sectionMarkers}
+  <g id="A-WALL">${paths}</g>
+  <g id="A-DOOR-SWNG">${doors}</g>
+  <g id="A-GLAZ">${windows}</g>
+  <g id="A-STRS">${stairs}</g>
+  <g id="A-FLOR-MEP">${mep}</g>
+  <g id="A-ANNO-TEXT">${labels}</g>
+  <g id="A-ANNO-DIMS">${dims}</g>
+  <g id="A-SECT">${sectionMarkers}</g>
   ${title}
   ${northArrow}
   ${symbolLegend}

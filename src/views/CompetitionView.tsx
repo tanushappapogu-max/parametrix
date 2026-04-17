@@ -14,10 +14,13 @@ import { TitleBlockForm } from '@/competition/components/TitleBlockForm';
 import { RoomEditor } from '@/competition/components/RoomEditor';
 import { CheckpointBar } from '@/competition/components/CheckpointBar';
 import { LayerPanel } from '@/competition/components/LayerPanel';
+import { SheetCanvas } from '@/competition/components/SheetCanvas';
+import { ToolPalette, type ToolId } from '@/competition/components/ToolPalette';
 
 function CompetitionShell() {
   const { rendered } = useCompetition();
   const [active, setActive] = useState<string | null>(null);
+  const [activeTool, setActiveTool] = useState<ToolId>('select');
 
   useEffect(() => {
     if (!active && rendered.length) setActive(rendered[0].sheet);
@@ -43,6 +46,9 @@ function CompetitionShell() {
       <SheetSwitcher activeSheetId={active} onSelect={setActive} />
 
       <div className="flex min-h-0 flex-1">
+        {/* Tool palette — leftmost strip */}
+        <ToolPalette activeTool={activeTool} onChange={setActiveTool} />
+
         {/* Left editor rail */}
         <aside className="w-72 flex-shrink-0 space-y-3 overflow-y-auto border-r border-adam-neutral-700 bg-adam-neutral-900 p-3">
           <TitleBlockForm />
@@ -50,27 +56,19 @@ function CompetitionShell() {
           <LayerPanel />
         </aside>
 
-        {/* Preview */}
-        <main className="flex min-h-0 flex-1 items-center justify-center bg-adam-neutral-700 p-4">
-          {currentSheet ? (
-            <div
-              className="border-adam-neutral-600 h-full max-h-full w-full max-w-full overflow-auto rounded border bg-white shadow-lg"
-              // Injected SVG is generated locally from the user's own
-              // data — no network, no untrusted sources.
-              dangerouslySetInnerHTML={{ __html: currentSheet.svg }}
-            />
-          ) : (
-            <div className="text-muted-foreground">No sheet selected.</div>
-          )}
-        </main>
+        {/* Sheet canvas — zoomable/pannable paper surface */}
+        <SheetCanvas svgContent={currentSheet?.svg} />
       </div>
 
       <footer className="flex-shrink-0 border-t border-adam-neutral-700 bg-adam-neutral-800 px-4 py-1 text-[10px] text-muted-foreground">
-        {currentSheet && (
+        {currentSheet ? (
           <span>
             Sheet <span className="font-mono">{currentSheet.sheet}</span> ·{' '}
-            {currentSheet.title} · {currentSheet.kind}
+            {currentSheet.title} · {currentSheet.kind} ·{' '}
+            <span className="text-primary">{activeTool}</span>
           </span>
+        ) : (
+          <span className="text-muted-foreground">No sheet selected.</span>
         )}
       </footer>
     </div>
