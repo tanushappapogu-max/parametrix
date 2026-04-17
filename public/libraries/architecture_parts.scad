@@ -417,17 +417,29 @@ module part_table(width=4, depth=2.5, height=2.5, leg_size=0.25, material="wood"
     }
 }
 
-module part_chair(seat_width=1.5, seat_depth=1.5, seat_height=1.5, back_height=1.5, material="wood") {
+// facing_rot(facing, w, d) — returns [angle, tx, ty] to reorient
+// a w×d footprint module using rotate([0,0,angle]) + translate([tx,ty,0]).
+// Facing values: "south"(default,-Y), "north"(+Y), "east"(+X), "west"(-X)
+function _frot(facing) = facing == "north" ? 180 : facing == "east" ? 90 : facing == "west" ? -90 : 0;
+function _ftx(facing, w, d)  = facing == "north" ? w  : facing == "east"  ? d  : facing == "west"  ? 0 : 0;
+function _fty(facing, w, d)  = facing == "north" ? d  : facing == "east"  ? 0  : facing == "west"  ? w : 0;
+
+// part_chair — default faces SOUTH (-Y). Back is at +Y end.
+// facing: "south"(default) | "north" | "east" | "west"
+// Effective footprint: facing south/north → seat_width × seat_depth; east/west → seat_depth × seat_width
+module part_chair(seat_width=1.5, seat_depth=1.5, seat_height=1.5, back_height=1.5, material="wood", facing="south") {
     c = material == "dark_wood" ? [0.4, 0.25, 0.12] :
         material == "upholstered" ? [0.5, 0.35, 0.3] :
         [0.55, 0.35, 0.17];
     leg = 0.15;
 
+    translate([_ftx(facing,seat_width,seat_depth), _fty(facing,seat_width,seat_depth), 0])
+    rotate([0, 0, _frot(facing)])
     color(c) {
         // Seat
         translate([0, 0, seat_height])
         cube([seat_width, seat_depth, 0.12]);
-        // Back
+        // Back (at +Y end — person sits facing -Y)
         translate([0, seat_depth - 0.12, seat_height])
         cube([seat_width, 0.12, back_height]);
         // Legs
@@ -441,47 +453,61 @@ module part_chair(seat_width=1.5, seat_depth=1.5, seat_height=1.5, back_height=1
     }
 }
 
-module part_sofa(width=7, depth=3, seat_height=1.4, back_height=1.2, arm_width=0.6) {
-    // Seat cushion
-    color([0.5, 0.35, 0.3])
-    translate([arm_width, 0, seat_height - 0.5])
-    cube([width - 2*arm_width, depth - 0.5, 0.5]);
+// part_sofa — default faces SOUTH (-Y). Back cushion is at +Y end, seat open toward -Y.
+// facing: "south"(default) | "north" | "east" | "west"
+// Effective footprint: facing south/north → width × depth; east/west → depth × width
+module part_sofa(width=7, depth=3, seat_height=1.4, back_height=1.2, arm_width=0.6, facing="south") {
+    translate([_ftx(facing,width,depth), _fty(facing,width,depth), 0])
+    rotate([0, 0, _frot(facing)]) {
+        // Seat cushion
+        color([0.5, 0.35, 0.3])
+        translate([arm_width, 0, seat_height - 0.5])
+        cube([width - 2*arm_width, depth - 0.5, 0.5]);
 
-    // Back cushion
-    color([0.5, 0.35, 0.3])
-    translate([arm_width, depth - 0.6, seat_height])
-    cube([width - 2*arm_width, 0.6, back_height]);
+        // Back cushion (at +Y — person faces -Y)
+        color([0.5, 0.35, 0.3])
+        translate([arm_width, depth - 0.6, seat_height])
+        cube([width - 2*arm_width, 0.6, back_height]);
 
-    // Frame/base
-    color([0.4, 0.25, 0.12]) {
-        cube([width, depth, seat_height - 0.5]);
-        // Arms
-        cube([arm_width, depth, seat_height + 0.3]);
-        translate([width - arm_width, 0, 0])
-        cube([arm_width, depth, seat_height + 0.3]);
+        // Frame/base
+        color([0.4, 0.25, 0.12]) {
+            cube([width, depth, seat_height - 0.5]);
+            cube([arm_width, depth, seat_height + 0.3]);
+            translate([width - arm_width, 0, 0])
+            cube([arm_width, depth, seat_height + 0.3]);
+        }
     }
 }
 
-module part_bed(width=5, length=6.67, height=2, headboard_height=1.5) {
+// part_bed — default headboard at +Y end, footboard at -Y, person lies along Y axis.
+// facing: wall the HEADBOARD is against: "north"(+Y,default) | "south"(-Y) | "east"(+X) | "west"(-X)
+// Effective footprint: facing north/south → width × length; east/west → length × width
+module part_bed(width=5, length=6.67, height=2, headboard_height=1.5, facing="north") {
+    // For bed, "facing" = which wall the headboard touches.
+    // Default (facing="north"): headboard at +Y → place bed's +Y end against north wall.
+    // Reuse the same _frot/_ftx/_fty logic treating "facing" as the headboard wall.
+    // facing north = no rotation (headboard already at +Y). facing south = rotate 180.
+    // facing east = headboard at +X → rotate -90. facing west = headboard at -X → rotate 90.
+    bed_rot = facing == "south" ? 180 : facing == "east" ? -90 : facing == "west" ? 90 : 0;
+    bed_tx  = facing == "south" ? width : facing == "east" ? 0 : facing == "west" ? length : 0;
+    bed_ty  = facing == "south" ? length : facing == "east" ? width : facing == "west" ? 0 : 0;
     frame_h = 0.8;
 
-    // Frame
-    color([0.55, 0.35, 0.17]) {
-        cube([width, length, frame_h]);
-        // Headboard
-        translate([0, length - 0.3, frame_h])
-        cube([width, 0.3, headboard_height]);
+    translate([bed_tx, bed_ty, 0])
+    rotate([0, 0, bed_rot]) {
+        color([0.55, 0.35, 0.17]) {
+            cube([width, length, frame_h]);
+            // Headboard at +Y end
+            translate([0, length - 0.3, frame_h])
+            cube([width, 0.3, headboard_height]);
+        }
+        color([0.9, 0.88, 0.85])
+        translate([0.1, 0.1, frame_h])
+        cube([width - 0.2, length - 0.5, height - frame_h]);
+        color([0.95, 0.95, 0.93])
+        translate([0.5, length - 1.5, height])
+        cube([width - 1, 1, 0.3]);
     }
-
-    // Mattress
-    color([0.9, 0.88, 0.85])
-    translate([0.1, 0.1, frame_h])
-    cube([width - 0.2, length - 0.5, height - frame_h]);
-
-    // Pillow(s)
-    color([0.95, 0.95, 0.93])
-    translate([0.5, length - 1.5, height])
-    cube([width - 1, 1, 0.3]);
 }
 
 module part_bookshelf(width=3, depth=1, height=6, shelves=4) {
@@ -502,21 +528,23 @@ module part_bookshelf(width=3, depth=1, height=6, shelves=4) {
     }
 }
 
-module part_desk(width=5, depth=2.5, height=2.5) {
-    // Top
-    color([0.55, 0.35, 0.17])
-    translate([0, 0, height - 0.12])
-    cube([width, depth, 0.12]);
-
-    // Legs
-    color([0.3, 0.3, 0.32]) {
-        cube([0.2, 0.2, height - 0.12]);
-        translate([width - 0.2, 0, 0])
-        cube([0.2, 0.2, height - 0.12]);
-        translate([0, depth - 0.2, 0])
-        cube([0.2, 0.2, height - 0.12]);
-        translate([width - 0.2, depth - 0.2, 0])
-        cube([0.2, 0.2, height - 0.12]);
+// part_desk — default back (legs side) at +Y, work surface open toward -Y (person sits at -Y).
+// facing: "south"(default,-Y) | "north" | "east" | "west"
+module part_desk(width=5, depth=2.5, height=2.5, facing="south") {
+    translate([_ftx(facing,width,depth), _fty(facing,width,depth), 0])
+    rotate([0, 0, _frot(facing)]) {
+        color([0.55, 0.35, 0.17])
+        translate([0, 0, height - 0.12])
+        cube([width, depth, 0.12]);
+        color([0.3, 0.3, 0.32]) {
+            cube([0.2, 0.2, height - 0.12]);
+            translate([width - 0.2, 0, 0])
+            cube([0.2, 0.2, height - 0.12]);
+            translate([0, depth - 0.2, 0])
+            cube([0.2, 0.2, height - 0.12]);
+            translate([width - 0.2, depth - 0.2, 0])
+            cube([0.2, 0.2, height - 0.12]);
+        }
     }
 }
 
@@ -1226,23 +1254,26 @@ module part_wardrobe(width=5, depth=2, height=7) {
     }
 }
 
-module part_tv_stand(width=5, depth=1.5, height=2) {
-    // Cabinet body
-    color([0.3, 0.28, 0.26]) {
-        cube([width, depth, height]);
-        // Shelf
-        translate([0.1, 0.1, height*0.45])
-        cube([width - 0.2, depth - 0.2, 0.06]);
-    }
-    // TV screen (flat panel on top)
-    color([0.1, 0.1, 0.1]) {
+// part_tv_stand — TV screen faces SOUTH (-Y) by default (screen toward viewer at -Y).
+// facing: which direction the TV screen points: "south"(default) | "north" | "east" | "west"
+// Place the TV stand with its back AGAINST the wall it's facing away from.
+// e.g. facing="north" → TV against south wall, screen pointing north toward seating.
+module part_tv_stand(width=5, depth=1.5, height=2, facing="south") {
+    translate([_ftx(facing,width,depth), _fty(facing,width,depth), 0])
+    rotate([0, 0, _frot(facing)]) {
+        color([0.3, 0.28, 0.26]) {
+            cube([width, depth, height]);
+            translate([0.1, 0.1, height*0.45])
+            cube([width - 0.2, depth - 0.2, 0.06]);
+        }
+        // TV screen faces -Y (south by default)
+        color([0.1, 0.1, 0.1])
         translate([width*0.1, depth/2 - 0.05, height])
         cube([width*0.8, 0.1, width*0.45]);
+        color([0.3, 0.3, 0.32])
+        translate([width/2 - 0.4, depth/2 - 0.3, height])
+        cube([0.8, 0.6, 0.05]);
     }
-    // TV stand base
-    color([0.3, 0.3, 0.32])
-    translate([width/2 - 0.4, depth/2 - 0.3, height])
-    cube([0.8, 0.6, 0.05]);
 }
 
 module part_piano(width=5, depth=2, height=3.2) {

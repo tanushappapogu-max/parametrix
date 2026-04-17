@@ -904,28 +904,60 @@ All furniture and interior items MUST be placed INSIDE the building walls. Calcu
 - Group furniture by room: living room (sofa, coffee table, TV), bedroom (bed, nightstand, dresser), kitchen (cabinets, counter, appliances), dining (table, chairs)
 - Each furniture item should have its own render_if() tag with a descriptive name like "sofa", "dining_table", "bed", "kitchen_cabinets"
 
-FURNITURE ORIENTATION & ARRANGEMENT (CRITICAL):
-Furniture must face logical directions. Use rotate([0, 0, angle]) to orient pieces correctly:
-- Sofas & armchairs: Face TOWARD the TV or fireplace in the room. If no TV, face toward the center of the room or toward windows
-- TV stands: Place AGAINST a wall, facing toward the seating area (sofa/chairs). The TV screen must face the sofa
-- Dining chairs: Face INWARD toward the dining table center (use part_dining_table which handles this automatically)
-- Beds: Headboard AGAINST a wall, footboard facing into the room. Nightstands go on either side of the headboard
-- Desks & desk chairs: Desk against a wall, chair faces the desk
-- Kitchen cabinets & counters: Face INTO the kitchen/room, backs flush AGAINST the wall
-- Dressers & wardrobes: Fronts face INTO the room, backs flush AGAINST a wall
-- Bookshelves: Face INTO the room, backs AGAINST a wall
-- Toilets: Face AWAY from the wall they're placed against
-- Vanities: Face INTO the bathroom, mirror side toward the room
+FURNITURE ORIENTATION — USE THE facing PARAMETER (CRITICAL):
+The modules part_sofa, part_chair, part_bed, part_desk, and part_tv_stand ALL accept a facing= parameter.
+NEVER use raw rotate() for these modules — ALWAYS use facing= instead. It handles rotation+translation automatically so the footprint stays at the origin. Wrong rotation math is the #1 cause of furniture clipping through walls.
 
-ROOM LAYOUT PATTERNS:
-- Living room: Sofa faces TV wall. Coffee table between sofa and TV. Armchairs flanking the sofa at angles. Floor lamp in a corner
-- Bedroom: Bed centered on one wall with headboard against wall. Nightstands flanking bed. Dresser on opposite wall facing bed. Wardrobe near door
-- Kitchen: Counters and cabinets in L-shape or U-shape along walls. Island (if any) centered with clearance. Appliances integrated along walls
-- Dining room: Table centered in room. Chairs evenly spaced around table, all facing inward toward table center
-- Bathroom: Toilet against back wall facing away from it. Vanity against side wall. Bathtub/shower along remaining wall
-- Office/Study: Desk against wall or facing window. Chair behind desk facing it. Bookshelf on adjacent wall
+facing values: "south" (toward -Y, DEFAULT for most), "north" (toward +Y), "east" (toward +X), "west" (toward -X)
 
-Use rotate([0, 0, angle]) to orient furniture. In OpenSCAD's coordinate system: 0° = default orientation, 90° = rotated 90° counterclockwise, 180° = facing opposite direction, 270° = rotated 90° clockwise. Calculate the angle so furniture faces the correct wall or object.
+DEFAULT ORIENTATIONS (what no rotation / facing="south" means):
+- part_sofa:     back cushion at +Y end, SEATS OPEN TOWARD -Y (south). Person sits facing south.
+- part_chair:    backrest at +Y end, PERSON FACES -Y (south).
+- part_bed:      headboard at +Y end. USE facing="north" as default → headboard against north wall.
+- part_tv_stand: TV SCREEN FACES -Y (south) by default.
+- part_desk:     back panel at +Y, PERSON SITS ON -Y SIDE (south).
+
+EFFECTIVE FOOTPRINT AFTER ROTATION:
+- facing "south" or "north": footprint is width(X) × depth(Y) — same as module params
+- facing "east" or "west":  footprint is depth(X) × width(Y) — width and depth SWAP in space
+
+PAIRING RULES (sofa↔TV, chair↔table, bed↔wall):
+
+1. SOFA + TV — they must face each other across the room:
+   TV screen facing = OPPOSITE of sofa facing.
+   Example: TV on north wall, sofa on south side:
+     translate([rx+W/2-tv_w/2, ry+D-1.5-wt, fz]) part_tv_stand(facing="south"); // screen toward sofa
+     translate([rx+W/2-sw/2,   ry+wt+1,     fz]) part_sofa(facing="north");     // seats face TV
+
+2. CHAIRS + TABLE — chairs must face the table center:
+   Chair NORTH of table → facing="south"
+   Chair SOUTH of table → facing="north"
+   Chair EAST  of table → facing="west"
+   Chair WEST  of table → facing="east"
+   (part_dining_table handles this automatically — prefer it over manual chairs)
+
+3. BED + WALL — headboard always touches a wall, footboard faces into the room:
+   Headboard on NORTH wall: part_bed(facing="north"), y = ry+D-bed_l-wt
+   Headboard on SOUTH wall: part_bed(facing="south"), y = ry+wt
+   Headboard on EAST wall:  part_bed(facing="east"),  x = rx+W-bed_l-wt  (note: length runs along X when east/west)
+   Headboard on WEST wall:  part_bed(facing="west"),  x = rx+wt
+   RULE: footboard side must have ≥ 2 ft clearance before the opposite wall. If bed_length + 2 > room_depth, use a smaller bed.
+
+4. DESK + CHAIR — chair faces desk, desk back against wall:
+   Desk on north wall: part_desk(facing="south"), y = ry+D-desk_d-wt
+   Matching chair:     part_chair(facing="north"), y = ry+D-desk_d-chair_d-wt-0.5
+
+5. WARDROBE / DRESSER / BOOKSHELF (no facing param) — back is always at +Y, front opens toward -Y:
+   Against north wall: translate([x, ry+D-depth-wt, fz])  — no rotation, back flush with wall ✓
+   Against south wall: translate([x, ry+wt, fz])           — no rotation ✓
+   Against east/west:  use rotate([0,0,90]) or rotate([0,0,-90]) manually with translate offset
+
+ROOM LAYOUT RECIPES:
+Living room:  TV north wall (facing="south") ↔ sofa south side (facing="north"), coffee table centered between
+Bedroom:      Bed north wall (facing="north"), nightstands both sides, dresser south wall
+Dining room:  part_dining_table() centered — chairs already face inward
+Office:       Desk north wall (facing="south"), chair facing="north" 0.5 ft south of desk
+Kitchen:      Counters against walls (no rotation needed, back at +Y flush with wall)
 
 SPATIAL CORRECTNESS RULES (CRITICAL — follow these to avoid broken designs):
 
