@@ -12,6 +12,14 @@ import Tree from '@shared/Tree.ts';
 import parseParameters from '../_shared/parseParameter.ts';
 import { formatUserMessage } from '../_shared/messageUtils.ts';
 import { corsHeaders } from '../_shared/cors.ts';
+import { generateElevationSVG, ElevationParams } from './elevationGenerator.ts';
+import { generateSectionSVG, SectionParams } from './sectionGenerator.ts';
+import { generateSitePlanSVG, SitePlanParams } from './sitePlanGenerator.ts';
+import {
+  generateFoundationPlanSVG,
+  FoundationPlanParams,
+} from './foundationPlanGenerator.ts';
+import { generateDetailSVG, DetailParams } from './detailGenerator.ts';
 
 // OpenRouter API configuration
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
@@ -1123,6 +1131,483 @@ const newTools = [
   {
     type: 'function',
     function: {
+      name: 'create_elevation',
+      description:
+        'Generate one or more architectural elevation views (N/S/E/W facades) as SVG. Use this for TSA CAD Architecture: elevations are required views. Typically call with all four facades for a complete drawing set. Coordinate openings with the floor plan so window/door positions line up.',
+      parameters: {
+        type: 'object',
+        properties: {
+          elevations: {
+            type: 'array',
+            description:
+              'Array of elevation views. Include north, south, east, west for a complete set.',
+            items: {
+              type: 'object',
+              properties: {
+                title: {
+                  type: 'string',
+                  description: 'e.g. "North Elevation"',
+                },
+                facade: {
+                  type: 'string',
+                  enum: ['north', 'south', 'east', 'west'],
+                },
+                width: {
+                  type: 'number',
+                  description: 'Facade width in feet',
+                },
+                stories: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      height: {
+                        type: 'number',
+                        description: 'Floor-to-floor height in ft',
+                      },
+                      label: { type: 'string' },
+                    },
+                    required: ['height'],
+                  },
+                },
+                openings: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      type: {
+                        type: 'string',
+                        enum: ['window', 'door', 'garage-door'],
+                      },
+                      x: {
+                        type: 'number',
+                        description: 'Position from left edge in ft',
+                      },
+                      width: { type: 'number' },
+                      height: { type: 'number' },
+                      sill: {
+                        type: 'number',
+                        description: 'Height above story floor in ft',
+                      },
+                      storyIndex: { type: 'number' },
+                      style: {
+                        type: 'string',
+                        enum: [
+                          'double-hung',
+                          'casement',
+                          'fixed',
+                          'bay',
+                          'picture',
+                          'sliding',
+                          'awning',
+                        ],
+                      },
+                      label: { type: 'string' },
+                    },
+                    required: ['type', 'x', 'width', 'height', 'sill'],
+                  },
+                },
+                roof: {
+                  type: 'object',
+                  properties: {
+                    type: {
+                      type: 'string',
+                      enum: ['gable', 'hip', 'flat', 'shed', 'mansard'],
+                    },
+                    pitch: {
+                      type: 'number',
+                      description: 'Rise over 12, e.g. 6 = 6:12',
+                    },
+                    overhang: { type: 'number' },
+                    showGableEnd: { type: 'boolean' },
+                    chimney: {
+                      type: 'object',
+                      properties: {
+                        x: { type: 'number' },
+                        width: { type: 'number' },
+                        height: { type: 'number' },
+                      },
+                    },
+                  },
+                  required: ['type'],
+                },
+                foundationHeight: { type: 'number' },
+                gradeBelow: { type: 'number' },
+                siding: {
+                  type: 'string',
+                  enum: [
+                    'brick',
+                    'wood-lap',
+                    'wood-shingle',
+                    'stucco',
+                    'vinyl-lap',
+                    'stone',
+                    'board-and-batten',
+                  ],
+                },
+                scale: { type: 'string' },
+                sheetNumber: { type: 'string' },
+                projectName: { type: 'string' },
+                drawnBy: { type: 'string' },
+                date: { type: 'string' },
+                showDimensions: { type: 'boolean' },
+                showLabels: { type: 'boolean' },
+              },
+              required: ['title', 'facade', 'width', 'stories'],
+            },
+          },
+        },
+        required: ['elevations'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'create_section',
+      description:
+        'Generate one or more architectural section views (vertical cuts through the building) as SVG. Sections reveal construction: foundation footings, floor joists, wall assembly, roof framing, ceiling heights. Use 1 longitudinal + 1 transverse for a strong TSA drawing set. Each section should align with a cut line on the floor plan (label like "A-A").',
+      parameters: {
+        type: 'object',
+        properties: {
+          sections: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                direction: {
+                  type: 'string',
+                  enum: ['longitudinal', 'transverse'],
+                },
+                cutLineLabel: {
+                  type: 'string',
+                  description:
+                    'Matches section marker on floor plan, e.g. "A-A"',
+                },
+                width: {
+                  type: 'number',
+                  description: 'Length of cut in feet',
+                },
+                stories: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      height: { type: 'number' },
+                      floorJoistDepth: { type: 'number' },
+                      subfloorThickness: { type: 'number' },
+                      label: { type: 'string' },
+                    },
+                    required: ['height'],
+                  },
+                },
+                rooms: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      name: { type: 'string' },
+                      x: { type: 'number' },
+                      width: { type: 'number' },
+                      storyIndex: { type: 'number' },
+                      ceilingHeight: { type: 'number' },
+                    },
+                    required: ['name', 'x', 'width', 'storyIndex'],
+                  },
+                },
+                openings: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      type: {
+                        type: 'string',
+                        enum: ['door', 'window', 'passage'],
+                      },
+                      x: { type: 'number' },
+                      storyIndex: { type: 'number' },
+                      sill: { type: 'number' },
+                      height: { type: 'number' },
+                      width: { type: 'number' },
+                      label: { type: 'string' },
+                    },
+                    required: ['type', 'x', 'storyIndex', 'height', 'width'],
+                  },
+                },
+                roof: {
+                  type: 'object',
+                  properties: {
+                    framing: {
+                      type: 'string',
+                      enum: ['rafters', 'trusses', 'flat-joists', 'cathedral'],
+                    },
+                    pitch: { type: 'number' },
+                    overhang: { type: 'number' },
+                    ridgeBeamDepth: { type: 'number' },
+                    memberSpacing: { type: 'number' },
+                    memberDepth: { type: 'number' },
+                  },
+                  required: ['framing'],
+                },
+                foundation: {
+                  type: 'object',
+                  properties: {
+                    type: {
+                      type: 'string',
+                      enum: ['slab', 'crawl', 'basement'],
+                    },
+                    footingWidth: { type: 'number' },
+                    footingDepth: { type: 'number' },
+                    wallThickness: { type: 'number' },
+                    frostDepth: { type: 'number' },
+                    basementHeight: { type: 'number' },
+                    slabThickness: { type: 'number' },
+                  },
+                  required: ['type'],
+                },
+                showDimensions: { type: 'boolean' },
+                showLabels: { type: 'boolean' },
+                showMaterialCallouts: { type: 'boolean' },
+                scale: { type: 'string' },
+                sheetNumber: { type: 'string' },
+                projectName: { type: 'string' },
+                drawnBy: { type: 'string' },
+                date: { type: 'string' },
+              },
+              required: ['title', 'direction', 'width', 'stories'],
+            },
+          },
+        },
+        required: ['sections'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'create_site_plan',
+      description:
+        'Generate an architectural site plan (sheet A-101) as SVG — shows the building footprint on its lot with property lines, setbacks, driveway, north arrow, and title block. TSA CAD Architecture rubric: Layout › Views.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          lotWidth: {
+            type: 'number',
+            description: 'Lot width in feet (east-west)',
+          },
+          lotDepth: {
+            type: 'number',
+            description: 'Lot depth in feet (north-south)',
+          },
+          buildingWidth: { type: 'number' },
+          buildingDepth: { type: 'number' },
+          buildingOffsetX: {
+            type: 'number',
+            description:
+              'Feet from lot southwest corner to building SW corner (x)',
+          },
+          buildingOffsetY: {
+            type: 'number',
+            description:
+              'Feet from lot southwest corner to building SW corner (y, front setback)',
+          },
+          frontSetback: { type: 'number' },
+          rearSetback: { type: 'number' },
+          sideSetbackLeft: { type: 'number' },
+          sideSetbackRight: { type: 'number' },
+          driveway: {
+            type: 'object',
+            properties: {
+              width: { type: 'number' },
+              startX: { type: 'number' },
+              endX: { type: 'number' },
+            },
+          },
+          projectName: { type: 'string' },
+          studentId: {
+            type: 'string',
+            description: 'TSA rule E: Student ID only, never a name',
+          },
+          sheet: { type: 'string', description: 'default "A-101"' },
+          scale: {
+            type: 'string',
+            description: 'default "1/16\u2033 = 1\u2032-0\u2033"',
+          },
+          date: { type: 'string' },
+          drawnBy: { type: 'string' },
+        },
+        required: [
+          'title',
+          'lotWidth',
+          'lotDepth',
+          'buildingWidth',
+          'buildingDepth',
+          'buildingOffsetX',
+          'buildingOffsetY',
+        ],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'create_foundation_plan',
+      description:
+        'Generate an architectural foundation plan (sheet A-102) as SVG — top-down view of foundation walls (poché), footings (dashed hidden lines), piers, slab or crawl space base, and optional structural grid. TSA rubric: Layout › Views + Detailing.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          totalWidth: { type: 'number' },
+          totalDepth: { type: 'number' },
+          foundationType: {
+            type: 'string',
+            enum: ['slab', 'crawl', 'basement'],
+          },
+          walls: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                x: { type: 'number' },
+                y: { type: 'number' },
+                length: { type: 'number' },
+                orientation: {
+                  type: 'string',
+                  enum: ['horizontal', 'vertical'],
+                },
+                thickness: { type: 'number' },
+                footingWidth: { type: 'number' },
+              },
+              required: ['x', 'y', 'length', 'orientation'],
+            },
+          },
+          piers: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                x: { type: 'number' },
+                y: { type: 'number' },
+                size: { type: 'number' },
+                label: { type: 'string' },
+              },
+              required: ['x', 'y'],
+            },
+          },
+          grid: {
+            type: 'object',
+            description: 'Structural column grid overlay',
+            properties: {
+              xLines: { type: 'array', items: { type: 'number' } },
+              yLines: { type: 'array', items: { type: 'number' } },
+              xLabels: { type: 'array', items: { type: 'string' } },
+              yLabels: { type: 'array', items: { type: 'string' } },
+            },
+          },
+          projectName: { type: 'string' },
+          studentId: { type: 'string' },
+          sheet: { type: 'string' },
+          scale: { type: 'string' },
+          date: { type: 'string' },
+          drawnBy: { type: 'string' },
+        },
+        required: [
+          'title',
+          'totalWidth',
+          'totalDepth',
+          'foundationType',
+          'walls',
+        ],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'create_detail',
+      description:
+        'Generate one or more architectural detail / callout views (wall section, eave, footing detail, etc.). Each is a blown-up SVG showing every material layer hatched + labeled with leader lines. This is the single highest-impact tool for the TSA rubric "Detailing" criterion. Sheet A-401 is typical.',
+      parameters: {
+        type: 'object',
+        properties: {
+          details: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                kind: {
+                  type: 'string',
+                  enum: [
+                    'wall-section',
+                    'eave',
+                    'footing',
+                    'window-head',
+                    'door-threshold',
+                    'custom',
+                  ],
+                },
+                layers: {
+                  type: 'array',
+                  description:
+                    'Material layers, outside-to-inside for walls, bottom-up for footings. Each layer MUST have a proper construction label like "2x6 SPF stud w/ R-21 batt" or "4\u2033 conc slab on 6mil vapor barrier on 4\u2033 gravel".',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      label: { type: 'string' },
+                      thickness: {
+                        type: 'number',
+                        description: 'Thickness in INCHES (not feet)',
+                      },
+                      pattern: {
+                        type: 'string',
+                        enum: [
+                          'concrete',
+                          'cmu',
+                          'brick',
+                          'wood-stud',
+                          'insulation-batt',
+                          'rigid-insulation',
+                          'gypsum',
+                          'sheathing',
+                          'air-barrier',
+                          'earth',
+                          'gravel',
+                          'metal',
+                          'asphalt-shingles',
+                        ],
+                      },
+                    },
+                    required: ['label', 'thickness', 'pattern'],
+                  },
+                },
+                widthInches: { type: 'number' },
+                scaleNotation: { type: 'string' },
+                sheet: { type: 'string' },
+                calloutLabel: {
+                  type: 'string',
+                  description:
+                    'Cross-reference label tying this detail back to a drawing, e.g. "1 / A-401"',
+                },
+                projectName: { type: 'string' },
+                studentId: { type: 'string' },
+                date: { type: 'string' },
+                drawnBy: { type: 'string' },
+              },
+              required: ['title', 'kind', 'layers'],
+            },
+          },
+        },
+        required: ['details'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'add_feature',
       description:
         'Add a design feature to the current model (hole, fillet, chamfer, shell, emboss text, pattern).',
@@ -1517,6 +2002,105 @@ Deno.serve(async (req) => {
                 parsed as unknown as FloorPlanParams,
               );
               content = { ...content, floorPlan: svg };
+              streamMessage(controller, { ...newMessageData, content });
+            } else if (tc.name === 'create_elevation') {
+              const input = parsed as unknown as {
+                elevations: ElevationParams[];
+              };
+              const results: Array<{
+                facade: string;
+                title: string;
+                svg: string;
+              }> = [];
+              for (const ep of input.elevations ?? []) {
+                try {
+                  const svg = generateElevationSVG(ep);
+                  results.push({
+                    facade: ep.facade,
+                    title: ep.title,
+                    svg,
+                  });
+                } catch (err) {
+                  console.error(
+                    'create_elevation: failed to generate facade',
+                    ep.facade,
+                    err,
+                  );
+                }
+              }
+              content = { ...content, elevations: results };
+              streamMessage(controller, { ...newMessageData, content });
+            } else if (tc.name === 'create_section') {
+              const input = parsed as unknown as {
+                sections: SectionParams[];
+              };
+              const results: Array<{
+                cutLabel: string;
+                title: string;
+                direction: 'longitudinal' | 'transverse';
+                svg: string;
+              }> = [];
+              for (const sp of input.sections ?? []) {
+                try {
+                  const svg = generateSectionSVG(sp);
+                  results.push({
+                    cutLabel: sp.cutLineLabel ?? 'A-A',
+                    title: sp.title,
+                    direction: sp.direction,
+                    svg,
+                  });
+                } catch (err) {
+                  console.error(
+                    'create_section: failed to generate section',
+                    sp.title,
+                    err,
+                  );
+                }
+              }
+              content = { ...content, sections: results };
+              streamMessage(controller, { ...newMessageData, content });
+            } else if (tc.name === 'create_site_plan') {
+              try {
+                const svg = generateSitePlanSVG(
+                  parsed as unknown as SitePlanParams,
+                );
+                content = { ...content, sitePlan: svg };
+                streamMessage(controller, { ...newMessageData, content });
+              } catch (err) {
+                console.error('create_site_plan failed', err);
+              }
+            } else if (tc.name === 'create_foundation_plan') {
+              try {
+                const svg = generateFoundationPlanSVG(
+                  parsed as unknown as FoundationPlanParams,
+                );
+                content = { ...content, foundationPlan: svg };
+                streamMessage(controller, { ...newMessageData, content });
+              } catch (err) {
+                console.error('create_foundation_plan failed', err);
+              }
+            } else if (tc.name === 'create_detail') {
+              const input = parsed as unknown as {
+                details: DetailParams[];
+              };
+              const results: Array<{
+                kind: string;
+                title: string;
+                svg: string;
+              }> = [];
+              for (const dp of input.details ?? []) {
+                try {
+                  const svg = generateDetailSVG(dp);
+                  results.push({ kind: dp.kind, title: dp.title, svg });
+                } catch (err) {
+                  console.error(
+                    'create_detail: failed to generate detail',
+                    dp.title,
+                    err,
+                  );
+                }
+              }
+              content = { ...content, details: results };
               streamMessage(controller, { ...newMessageData, content });
             } else if (tc.name === 'apply_material') {
               const { materialName, color, component } = parsed as {

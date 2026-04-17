@@ -39,6 +39,31 @@ export type Content = {
   thinking?: boolean;
   plan?: DesignPlan;
   floorPlan?: string; // SVG string
+  // Architectural site plan SVG (sheet A-101) — top-down lot view with
+  // property lines, setbacks, driveway, north arrow, and title block.
+  sitePlan?: string;
+  // Architectural foundation plan SVG (sheet A-102) — foundation walls,
+  // footings (dashed hidden lines), piers, and optional structural grid.
+  foundationPlan?: string;
+  // Architectural elevation views (facade drawings). One entry per facade.
+  elevations?: Array<{
+    facade: string;
+    title: string;
+    svg: string;
+  }>;
+  // Architectural section views (vertical cuts through building).
+  sections?: Array<{
+    cutLabel: string;
+    title: string;
+    direction: 'longitudinal' | 'transverse';
+    svg: string;
+  }>;
+  // Detail / callout drawings (wall sections, eaves, footing details, etc.)
+  details?: Array<{
+    kind: string;
+    title: string;
+    svg: string;
+  }>;
   requestedView?:
     | 'isometric'
     | 'top'
