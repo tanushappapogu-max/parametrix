@@ -1,89 +1,175 @@
-# Parametrix
+<div align="center">
 
-Parametrix is an AI-powered architectural CAD editor that generates and modifies OpenSCAD models of buildings and structures through natural language. Describe what you want to build and Parametrix produces parametric, editable OpenSCAD code with realistic materials and accurate proportions, rendered live in the browser.
+<p>
+  <img src="public/parametrix-logo-full.png" width="420" alt="Parametrix logo">
+</p>
 
-## What it does
+<h1>AI-Powered Architectural CAD</h1>
 
-You type a prompt. Parametrix generates a parametric OpenSCAD model with realistic material colors, proper structural proportions, and adjustable parameters for every dimension. The model compiles in a WebAssembly OpenSCAD runtime and renders in a 3D viewer directly in the browser. You can iterate on the model by continuing the conversation, tweaking sliders and inputs in the parameter panel, or uploading an STL file to modify an existing model.
+<p><strong>Turn natural language into editable, parametric 3D architectural models.</strong></p>
 
-The architecture prompt engine enforces real-world building conventions: walls are built to standard heights, doors and windows are cut into wall openings rather than floated in front of them, furniture faces logically, multi-story floors stack at the correct Z heights, and exterior elements align to the surfaces they belong to. Every building component is tagged so materials can be assigned independently in the viewer.
+<p>Built for MIT Blueprint 2026 · 4th Place, Intermediate Division</p>
 
-## Tech stack
+<p>
+  <a href="#overview"><img src="https://img.shields.io/badge/MIT_Blueprint_2026-4th_Place-750014" alt="MIT Blueprint 2026, fourth place in the intermediate division"></a>
+  <a href="#how-it-works"><img src="https://img.shields.io/badge/CAD-OpenSCAD-F9D72C?logo=openscad&amp;logoColor=black" alt="OpenSCAD"></a>
+  <a href="#getting-started"><img src="https://img.shields.io/badge/Run-Locally-3B82F6" alt="Run locally"></a>
+</p>
 
-**Frontend**
-React, TypeScript, Vite, Tailwind CSS, shadcn/ui, Three.js, React Three Fiber
+<p>
+  <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&amp;logoColor=black" alt="React 19">
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&amp;logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Three.js-000000?logo=threedotjs&amp;logoColor=white" alt="Three.js">
+  <img src="https://img.shields.io/badge/WebAssembly-654FF0?logo=webassembly&amp;logoColor=white" alt="WebAssembly">
+  <img src="https://img.shields.io/badge/Supabase-3FCF8E?logo=supabase&amp;logoColor=black" alt="Supabase">
+</p>
 
-**Backend**
-Supabase (Postgres, Auth, Storage, Edge Functions), Deno, OpenRouter API
+<p>
+  <a href="#overview">Overview</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#how-it-works">Architecture</a> ·
+  <a href="#getting-started">Quick start</a> ·
+  <a href="#repository-guide">Repository</a>
+</p>
 
-**CAD**
-OpenSCAD compiled to WebAssembly, custom architecture parts library, BOSL2 and MCAD libraries
+</div>
 
-**AI models supported**
-Claude Opus 4.6, Claude Sonnet 4.5, GPT-5.2, Gemini 3 Pro, Gemini 3 Flash
+## Overview
+
+Parametrix is a browser-based architectural CAD editor that converts plain-English design requests into editable OpenSCAD programs. Instead of returning a static mesh alone, it produces parameterized geometry that users can revise through conversation, adjust numerically, and render directly in the browser.
+
+The project was built and presented by a student team at MIT Blueprint 2026. This repository contains the architectural CAD editor and additional competition-mode development.
+
+## Features
+
+| Feature | What it does |
+| --- | --- |
+| Natural-language CAD | Generate and revise OpenSCAD models through an AI chat interface. |
+| Editable geometry | Adjust dimensions and other exposed parameters without rewriting the entire model. |
+| Browser-native compilation | Compile OpenSCAD using WebAssembly in a worker, rather than sending geometry to a remote renderer. |
+| Interactive 3D preview | Inspect model geometry and materials using Three.js and React Three Fiber. |
+| Architectural components | Reuse the project's library of walls, openings, stairs, roofs, furniture and other building elements. |
+| STL input | Import an existing STL to support model modification. |
+| Project history | Store conversation and project state with Supabase. |
+| Competition mode | Separate deterministic CAD workflow, documented in the [competition feature map](docs/competition/FEATURE_MAP.md). |
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Natural-language prompt"] --> B["Supabase Edge Function"]
+    B --> C["OpenRouter / LLM"]
+    C --> D["Parametric OpenSCAD code"]
+    D --> E["OpenSCAD WASM worker"]
+    E --> F["Mesh + material data"]
+    F --> G["Three.js viewer"]
+    G --> H["Parameter controls"]
+    H --> D
+```
+
+1. **Describe:** enter a building or structure request in the chat.
+2. **Generate:** the AI backend produces editable OpenSCAD code using architectural conventions and reusable components.
+3. **Compile:** OpenSCAD runs in the browser through WebAssembly, with library imports available locally.
+4. **Render:** the resulting geometry is displayed in an interactive 3D viewport.
+5. **Iterate:** change parameters or continue the conversation; the model recompiles and the preview updates.
+
+Architectural prompts encourage coherent wall heights, window and door openings, aligned floors, and independently assignable materials. Generated geometry is not a substitute for professional structural engineering, building-code checks or construction documents.
+
+## Technology stack
+
+| Layer | Technologies |
+| --- | --- |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui |
+| 3D visualization | Three.js, React Three Fiber |
+| CAD runtime | OpenSCAD WebAssembly, architecture parts library, BOSL2, MCAD |
+| Backend | Supabase Postgres, Auth, Storage and Edge Functions; Deno |
+| AI | OpenRouter API; model availability depends on configuration |
 
 ## Getting started
 
-**Prerequisites**
+### Prerequisites
 
-Node.js 18 or later, Supabase CLI, Deno 1.40 or later, an OpenRouter API key
+Node.js 18 or later, Supabase CLI, a running Docker environment for local Supabase, Deno, and an OpenRouter API key.
 
-**Install dependencies**
-
-```
+```bash
+git clone https://github.com/tanushappapogu-max/parametrix.git
+cd parametrix
 npm install
 ```
 
-**Set up environment variables**
+### Configure the environment
 
-Copy `.env.local.example` to `.env.local` and fill in your Supabase project URL and anon key:
+Copy the committed templates:
 
+```bash
+cp .env.local.template .env.local
+cp supabase/functions/.env.template supabase/functions/.env
 ```
+
+Set the local Supabase URL and anon key in `.env.local`:
+
+```dotenv
 VITE_SUPABASE_URL=http://127.0.0.1:54321
 VITE_SUPABASE_ANON_KEY=your_anon_key
 ```
 
-Create `supabase/functions/.env` with your API key:
+Set the OpenRouter key in `supabase/functions/.env`:
 
-```
+```dotenv
 OPENROUTER_API_KEY=your_openrouter_key
 ENVIRONMENT=local
 ```
 
-**Start Supabase locally**
+Do not commit API keys.
 
-```
-supabase start
-supabase db reset
-```
+### Start the application
 
-**Serve edge functions**
-
-```
-supabase functions serve --env-file supabase/functions/.env
+```bash
+npx supabase start
+npx supabase db reset
 ```
 
-**Start the dev server**
+In a separate terminal, serve the backend functions:
 
+```bash
+npx supabase functions serve --env-file supabase/functions/.env
 ```
+
+Then run the frontend:
+
+```bash
 npm run dev
 ```
 
-The app will be available at `http://localhost:3000`.
+Open [localhost:3000](http://localhost:3000). The database reset command recreates the local database; use it only for a fresh or disposable local environment.
 
-## Project structure
+### Build and checks
 
+```bash
+npm run typecheck
+npm run lint
+npm run build
 ```
-src/
-  components/       UI components including chat, viewer, parameter panel, and history
-  contexts/         React context providers for auth, mode, color, and material state
-  services/         Conversation and message service layer over Supabase
-  views/            Top-level page views
-  workers/          OpenSCAD WebAssembly compile worker
-supabase/
-  functions/        Edge functions: chat, title-generator, prompt-generator
-  migrations/       Postgres schema migrations
-public/
-  libraries/        architecture_parts.scad and BOSL/BOSL2/MCAD OpenSCAD libraries
+
+For the separate competition build:
+
+```bash
+npm run build:competition
 ```
+
+## Repository guide
+
+| Path | Contents |
+| --- | --- |
+| [src/components/](src/components) | Chat, 3D viewer, parameter controls and history |
+| [src/contexts/](src/contexts) | Application state providers |
+| [src/services/](src/services) | Conversation and message services |
+| [src/views/](src/views) | Top-level application views |
+| [src/workers/](src/workers) | Browser-based OpenSCAD compilation |
+| [src/competition/](src/competition) | Deterministic competition-mode CAD tools |
+| [supabase/functions/](supabase/functions) | Chat and generation endpoints |
+| [supabase/migrations/](supabase/migrations) | Database schema |
+| [public/libraries/](public/libraries) | OpenSCAD libraries and architectural parts |
+| [public/logos/](public/logos) | Original Parametrix brand assets |
+| [docs/competition/](docs/competition) | Competition-mode technical documentation |
 
